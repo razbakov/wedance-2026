@@ -54,7 +54,8 @@ describe.skipIf(!DATABASE_URL)('businessNetwork router', () => {
       { name: `${tag} Draft`, startDate: new Date('2026-11-01T20:00:00Z'), published: false,
         hostProfileId: id('drafted'), artists: [h('mine')] },
       // My own unpublished event hosts the venue — counts (it's mine).
-      { name: `${tag} My Draft`, startDate: new Date('2026-12-01T20:00:00Z'), published: false,
+      // A fixed date goes stale the day after it (this was 2026-12-01). Keep it ahead of today.
+      { name: `${tag} My Draft`, startDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), published: false,
         hostProfileId: id('second'), venueUsername: h('venue') },
     ]).returning({ id: schema.events.id })
     eventIds.push(...evs.map((e: any) => e.id))
@@ -79,7 +80,7 @@ describe.skipIf(!DATABASE_URL)('businessNetwork router', () => {
     const venue = contacts.find(c => c.username === h('venue'))!
     expect(venue.sharedEvents).toBe(2)
     expect(venue.via).toEqual([h('mine'), h('second')].sort())
-    expect(venue.next!.name).toBe(`${tag} My Draft`) // 2026-12-01, still ahead
+    expect(venue.next!.name).toBe(`${tag} My Draft`) // thirty days ahead
     expect(venue.last!.name).toBe(`${tag} Social`) // 2026-09-01, already happened
     // My own other page is "Your pages", not a contact.
     expect(contacts.map(c => c.username)).not.toContain(h('second'))
