@@ -221,13 +221,13 @@ export const pricingCopy = {
   },
   founding: {
     headline: 'Founding organizers',
-    body: 'The first 50 organizers who start an Organizer Pro subscription before paid plans launch get Organizer Pro at €9 a month for the first 12 months. After that, the price becomes the regular €19 a month. This offer is monthly only.',
+    body: 'The first 50 organizers who start Pro get Organizer Pro at €9 a month for the first 12 months. There is no deadline. After that, the price becomes the regular €19 a month. This offer is monthly only.',
     price: '€9 a month',
     seats: 50,
     months: 12,
     fine: [
       'For the first 50 organizers only.',
-      'You count as signed up once you start an Organizer Pro subscription before paid plans launch.',
+      'You count as signed up once you start an Organizer Pro subscription. There is no deadline.',
       'Organizer Pro at €9 a month for the first 12 months. There is no founding yearly price.',
       'After month 12, the price moves to the regular €19 a month.',
       pricesIncludeVat,
@@ -268,7 +268,7 @@ export const pricingCopy = {
     },
     {
       q: 'What’s the founding organizer offer?',
-      a: 'The first 50 organizers who start an Organizer Pro subscription before paid plans launch get Organizer Pro at €9 a month for the first 12 months. After month 12, the price becomes the regular €19 a month. There is no founding yearly price.',
+      a: 'The first 50 organizers who start Pro get Organizer Pro at €9 a month for the first 12 months. There is no deadline. After month 12, the price becomes the regular €19 a month. There is no founding yearly price.',
     },
     {
       q: 'Can I cancel anytime?',
