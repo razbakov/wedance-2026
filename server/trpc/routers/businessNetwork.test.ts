@@ -17,7 +17,6 @@ const caller = (dancerId: string | null) => appRouter.createCaller({ db, dancerI
 
 const tag = `network-test-${Date.now()}`
 const h = (s: string) => `${tag}-${s}`
-const daysFromNow = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000)
 let me: string
 let stranger: string
 const eventIds: string[] = []
@@ -47,15 +46,16 @@ describe.skipIf(!DATABASE_URL)('businessNetwork router', () => {
       { profileId: id('second'), dancerId: me, role: 'owner' },
     ])
 
+    const day = 86_400_000
     const evs = await db.insert(schema.events).values([
       // Published: I play at the venue, booked by the organizer, with a fellow artist.
-      { name: `${tag} Social`, startDate: daysFromNow(-120), published: true, archived: false,
+      { name: `${tag} Social`, startDate: new Date(Date.now() - 90 * day), published: true, archived: false,
         venueUsername: h('venue'), organizerUsername: h('organizer'), artists: [h('mine'), h('artist')] },
       // Someone else's unpublished draft that lists me — must NOT leak who they book.
-      { name: `${tag} Draft`, startDate: daysFromNow(-30), published: false,
+      { name: `${tag} Draft`, startDate: new Date(Date.now() - 40 * day), published: false,
         hostProfileId: id('drafted'), artists: [h('mine')] },
-      // My own unpublished event hosts the venue — counts (it's mine), and stays upcoming.
-      { name: `${tag} My Draft`, startDate: daysFromNow(30), published: false,
+      // My own unpublished event hosts the venue — counts (it's mine). Still ahead.
+      { name: `${tag} My Draft`, startDate: new Date(Date.now() + 30 * day), published: false,
         hostProfileId: id('second'), venueUsername: h('venue') },
     ]).returning({ id: schema.events.id })
     eventIds.push(...evs.map((e: any) => e.id))
@@ -80,8 +80,8 @@ describe.skipIf(!DATABASE_URL)('businessNetwork router', () => {
     const venue = contacts.find(c => c.username === h('venue'))!
     expect(venue.sharedEvents).toBe(2)
     expect(venue.via).toEqual([h('mine'), h('second')].sort())
-    expect(venue.next!.name).toBe(`${tag} My Draft`) // 30 days ahead
-    expect(venue.last!.name).toBe(`${tag} Social`) // 120 days ago
+    expect(venue.next!.name).toBe(`${tag} My Draft`) // thirty days ahead
+    expect(venue.last!.name).toBe(`${tag} Social`) // ninety days ago
     // My own other page is "Your pages", not a contact.
     expect(contacts.map(c => c.username)).not.toContain(h('second'))
   })
