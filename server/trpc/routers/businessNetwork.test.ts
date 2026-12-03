@@ -46,16 +46,16 @@ describe.skipIf(!DATABASE_URL)('businessNetwork router', () => {
       { profileId: id('second'), dancerId: me, role: 'owner' },
     ])
 
+    const day = 86_400_000
     const evs = await db.insert(schema.events).values([
       // Published: I play at the venue, booked by the organizer, with a fellow artist.
-      { name: `${tag} Social`, startDate: new Date('2026-09-01T20:00:00Z'), published: true, archived: false,
+      { name: `${tag} Social`, startDate: new Date(Date.now() - 90 * day), published: true, archived: false,
         venueUsername: h('venue'), organizerUsername: h('organizer'), artists: [h('mine'), h('artist')] },
       // Someone else's unpublished draft that lists me — must NOT leak who they book.
-      { name: `${tag} Draft`, startDate: new Date('2026-11-01T20:00:00Z'), published: false,
+      { name: `${tag} Draft`, startDate: new Date(Date.now() - 40 * day), published: false,
         hostProfileId: id('drafted'), artists: [h('mine')] },
-      // My own unpublished event hosts the venue — counts (it's mine).
-      // A fixed date goes stale the day after it (this was 2026-12-01). Keep it ahead of today.
-      { name: `${tag} My Draft`, startDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), published: false,
+      // My own unpublished event hosts the venue — counts (it's mine). Still ahead.
+      { name: `${tag} My Draft`, startDate: new Date(Date.now() + 30 * day), published: false,
         hostProfileId: id('second'), venueUsername: h('venue') },
     ]).returning({ id: schema.events.id })
     eventIds.push(...evs.map((e: any) => e.id))
@@ -81,7 +81,7 @@ describe.skipIf(!DATABASE_URL)('businessNetwork router', () => {
     expect(venue.sharedEvents).toBe(2)
     expect(venue.via).toEqual([h('mine'), h('second')].sort())
     expect(venue.next!.name).toBe(`${tag} My Draft`) // thirty days ahead
-    expect(venue.last!.name).toBe(`${tag} Social`) // 2026-09-01, already happened
+    expect(venue.last!.name).toBe(`${tag} Social`) // ninety days ago
     // My own other page is "Your pages", not a contact.
     expect(contacts.map(c => c.username)).not.toContain(h('second'))
   })
