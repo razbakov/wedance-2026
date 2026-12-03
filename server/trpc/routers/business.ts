@@ -11,12 +11,14 @@ import { parseInstagramHandle, handleFromInstagram, instagramUrl } from '../../.
 import { handleError } from '../../../shared/utils/handle'
 import { grant, logAccess, assertProfileGranted, notManagedError, onlyGranted, type GrantCtx } from '../../utils/profileAccess'
 import { notifyDecision, notifyInfoRequired } from './businessTeam'
+import { claimNeedsAdminEmail, notifyAdmins } from '../../utils/adminNotify'
 import { addProfileToOwnGrant } from '../../oauth/grants'
 import { profileGroup, trackServer } from '../../utils/posthog'
 import { mergeProfile, moveHandleRefs, undoMerge } from '../../utils/mergeProfiles'
 import { pageUsage, deleteBlocker, deleteProfile } from '../../utils/deleteProfile'
 import { findLikelyDuplicates, linksInstagramSql, notMerged } from '../../utils/profileDupes'
 import { scheduleInstagramImport } from '../../utils/instagram/profileImport'
+import { artistDiscoveryFields, artistDiscoveryShape } from '../../utils/artistAreas'
 
 /**
  * Business mode — artists, venues and organizers managing their own profile.
@@ -238,6 +240,8 @@ export const businessRouter = router({
       if (m) {
         throw new TRPCError({ code: 'CONFLICT', message: 'Someone already manages this profile. Contact us if that’s wrong.' })
       }
+      const [prior] = await ctx.db.select({ status: profileClaims.status }).from(profileClaims)
+        .where(and(eq(profileClaims.profileId, p.id), eq(profileClaims.dancerId, ctx.dancerId))).limit(1)
       // One request per person per profile; a rejected or info_required one can be re-sent.
       await ctx.db
         .insert(profileClaims)
@@ -256,6 +260,17 @@ export const businessRouter = router({
         })
       await logAccess(ctx.db, { profileId: p.id, actorId: ctx.dancerId, subjectId: ctx.dancerId, action: 'requested', role: 'owner', note: 'claim' })
       trackServer(ctx, 'profile_claim_requested', { profile: p.username, profile_type: p.type, evidence_type: input.evidenceType, ...profileGroup(p.username) })
+      if (claimNeedsAdminEmail('claim', prior?.status ?? null)) {
+        const [who] = await ctx.db.select({ name: dancers.name }).from(dancers).where(eq(dancers.id, ctx.dancerId))
+        const first = (who?.name ?? '').trim().split(/\s+/)[0] || 'Someone'
+        const sent = await notifyAdmins(ctx.db, {
+          queue: 'claim',
+          kind: 'claim',
+          title: p.name,
+          line: `${first} asked to claim @${p.username}.`,
+        }, ctx.dancerId)
+        if (sent.emailed) trackServer(ctx, 'admin_notified', { queue: 'claim', emailed: sent.emailed })
+      }
       return { requested: true }
     }),
 
@@ -473,6 +488,8 @@ export const businessRouter = router({
         bio: p.bio ?? '',
         city: p.city ?? '',
         styles: p.styles ?? [],
+        eventTypes: p.eventTypes ?? [],
+        serviceAreas: p.serviceAreas ?? [],
         photo: p.photo ?? null,
         photos: p.photos ?? [],
         socials: p.socials ?? [],
@@ -546,10 +563,13 @@ export const businessRouter = router({
       influencer: z.boolean().optional(),
       // Other Instagram accounts of this business (#458); the main one is in socials.
       instagramAliases: z.array(z.string().trim().min(1).max(300)).max(10).optional(),
+      // Artists only (RAZ-1086): private events they play, and cities they travel to.
+      eventTypes: artistDiscoveryShape.eventTypes.optional(),
+      serviceAreas: artistDiscoveryShape.serviceAreas.optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const p = await requireMember(ctx, input.username)
-      const { username: _u, influencer, instagramAliases, venueInfo, ...fields } = input
+      const { username: _u, influencer, instagramAliases, venueInfo, eventTypes, serviceAreas, ...fields } = input
       const set: Record<string, unknown> = { ...fields }
       if (venueInfo) {
         if (p.type !== 'venue') throw new TRPCError({ code: 'BAD_REQUEST', message: 'Only venue pages have getting-there hints.' })
@@ -571,6 +591,8 @@ export const businessRouter = router({
         set.city = fields.city || null
         set.citySlug = await citySlugFor(ctx.db, fields.city || null)
       }
+      const homeCity = fields.city !== undefined ? (fields.city || null) : (p.city ?? null)
+      Object.assign(set, await artistDiscoveryFields(ctx.db, fields.type ?? p.type, homeCity, { eventTypes, serviceAreas }))
       // The hero must be one of the gallery photos (or empty).
       if (fields.photos && fields.photo === undefined && p.photo && !fields.photos.some(ph => ph.url === p.photo)) {
         set.photo = fields.photos[0]?.url ?? null
