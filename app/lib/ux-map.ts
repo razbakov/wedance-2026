@@ -35,7 +35,7 @@ export interface UxItem {
 }
 export interface UxHandoff { route: string, name: string, status: UxStatus, why: string }
 
-export const UX_UPDATED = '2026-11-17'
+export const UX_UPDATED = '2026-12-02'
 
 export const uxStatusLabel: Record<UxStatus, string> = {
   live: 'Live, real data',
@@ -140,8 +140,7 @@ const IT: [UxJourneyId, UxStageKey, string, string, UxStatus, string, string][] 
 // C7 Organizer
 ['C7','discover','For organizers','/for-organizers','live','','P707 P708 P714'],
 ['C7','discover','AI app (ChatGPT / Claude via MCP)','/docs/mcp','live','A second front door: the AI sets up the whole event.','#393 #446'],
-['C7','evaluate','Pricing: first event free','/for-organizers','live','"Start with one event free and upgrade later."','P729 P734'],
-['C7','evaluate','Network €199 / year','/for-organizers','partial','The page sells it by email ("Talk to us"), not checkout; no Pro €49 any more. Cross-event insights and an account manager aren\'t built.','P730 P731 P732 RAZ-899'],
+['C7','evaluate','Ticket fees','/pricing','partial','/for-organizers and /festivals link here. Listing an event stays free. The pricing page is added separately, so this route can 404 until then.','P729 P734 P735'],
 ['C7','commit','Create / claim my page','/business/new','live','Duplicate warnings, Instagram import.','#458 #452'],
 ['C7','commit','Create event (post · like my last · from scratch · AI)','/business/events/new','live','One question (where are you starting from?), at most four fields, always a draft; the editor then leads through venue, line-up, entry, flyer and publish. Publish is one big button while it’s a draft, then a confirmation with the link (RAZ-1026). Back stays on the page, and what was typed is kept in this browser until the draft exists (RAZ-1024).','P715 P709 #453 #456 RAZ-927 RAZ-939 RAZ-1024 RAZ-1026'],
 ['C7','attend','Flyer generator','/business/events/[id]/flyer','live','',''],
