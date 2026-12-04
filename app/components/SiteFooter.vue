@@ -28,6 +28,7 @@ const columns = [
     title: 'Work with us',
     links: [
       { to: '/for-organizers', label: 'For organizers' },
+      { to: '/pricing', label: 'Pricing' },
       { to: '/for-venues', label: 'For venues' },
       { to: '/for-sponsors', label: 'For sponsors' },
       { to: '/about', label: 'About' },
