@@ -185,18 +185,18 @@ async function add(username: string) {
 
       <section v-if="data.managed.length && !selectedPage" class="mt-6">
         <h2 class="text-eyebrow font-bold uppercase tracking-[0.3em] text-secondary">Your pages</h2>
-        <div class="mt-3 grid gap-3">
+        <div class="mt-3 grid grid-cols-[minmax(0,1fr)] gap-3">
           <NuxtLink
             v-for="p in data.managed"
             :key="p.username"
             :to="`/business/network/${p.username}`"
-            class="group flex items-center gap-4 rounded-2xl border bg-card p-4 shadow-wd-card transition-colors hover:bg-accent/40"
+            class="group flex min-w-0 items-center gap-4 rounded-2xl border bg-card p-4 shadow-wd-card transition-colors hover:bg-accent/40"
           >
             <img v-if="p.photo" :src="sizedImage(p.photo, IMG.avatar)" :alt="p.name" class="size-12 rounded-xl object-cover bg-muted">
             <div v-else class="size-12 rounded-xl bg-muted" />
             <div class="flex-1 min-w-0">
-              <div class="flex items-center gap-2">
-                <h3 class="text-base font-bold leading-tight truncate">{{ p.name }}</h3>
+              <div class="flex min-w-0 items-center gap-2">
+                <h3 class="min-w-0 text-base font-bold leading-tight truncate">{{ p.name }}</h3>
                 <AdminStatus>{{ typeLabel[p.type] || p.type }}</AdminStatus>
               </div>
               <p class="mt-0.5 text-sm text-muted-foreground truncate">@{{ p.username }}<template v-if="p.city"> · {{ p.city }}</template></p>
@@ -220,7 +220,7 @@ async function add(username: string) {
             <p class="font-display font-bold">Add to your network</p>
             <button type="button" class="ml-auto p-1 text-muted-foreground hover:text-foreground" aria-label="Close" @click="closeAdd"><X class="size-4" /></button>
           </div>
-          <div class="mt-3 grid gap-3" :class="multiplePages ? 'sm:grid-cols-[1fr_14rem]' : ''">
+          <div class="mt-3 grid grid-cols-[minmax(0,1fr)] gap-3" :class="multiplePages ? 'sm:grid-cols-[minmax(0,1fr)_14rem]' : ''">
             <div class="relative">
               <Search class="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
               <Input v-model="query" placeholder="Search artists, venues, organizers…" class="pl-9" autocomplete="off" autofocus />
@@ -230,10 +230,10 @@ async function add(username: string) {
             </Field>
           </div>
           <p v-if="addError" class="mt-2 text-xs text-destructive">{{ addError }}</p>
-          <div class="mt-3 grid gap-1">
+          <div class="mt-3 grid grid-cols-[minmax(0,1fr)] gap-1">
             <p v-if="searching" class="text-xs text-muted-foreground px-1">Searching…</p>
             <p v-else-if="query.trim().length >= 2 && !results.length" class="text-xs text-muted-foreground px-1">No one found. Try their name or @handle.</p>
-            <div v-for="r in results" :key="r.username" class="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-muted/60">
+            <div v-for="r in results" :key="r.username" class="flex min-w-0 items-center gap-3 rounded-xl px-2 py-2 hover:bg-muted/60">
               <img v-if="r.photo" :src="sizedImage(r.photo, IMG.avatar)" :alt="r.name" class="size-9 rounded-lg object-cover bg-muted">
               <div v-else class="size-9 rounded-lg bg-muted" />
               <div class="flex-1 min-w-0">
@@ -277,26 +277,26 @@ async function add(username: string) {
             hint="People show up when you share an event with them: the venue you play at, the organizer who books you, the artists on the same night. You can also add anyone yourself."
           />
 
-          <div v-else class="mt-3 grid gap-3" :class="netLoading ? 'opacity-60' : ''">
+          <div v-else class="mt-3 grid grid-cols-[minmax(0,1fr)] gap-3" :class="netLoading ? 'opacity-60' : ''">
             <div
               v-for="c in shown"
               :key="c.username"
-              class="group flex items-start gap-4 rounded-2xl border bg-card p-4 shadow-wd-card"
+              class="group flex min-w-0 items-start gap-4 rounded-2xl border bg-card p-4 shadow-wd-card"
             >
               <NuxtLink :to="`/@${c.username}`" class="shrink-0">
                 <img v-if="c.photo" :src="sizedImage(c.photo, IMG.avatar)" :alt="c.name" class="size-12 rounded-xl object-cover bg-muted">
                 <div v-else class="size-12 rounded-xl bg-muted" />
               </NuxtLink>
               <div class="flex-1 min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <NuxtLink :to="`/@${c.username}`" class="text-base font-bold leading-tight truncate hover:underline">{{ c.name }}</NuxtLink>
-                  <AdminStatus>{{ typeLabel[c.type] || c.type }}</AdminStatus>
-                  <AdminStatus v-if="c.added && !c.sharedEvents" tone="info">Added by you</AdminStatus>
+                <div class="flex min-w-0 items-center gap-2">
+                  <NuxtLink :to="`/@${c.username}`" class="min-w-0 text-base font-bold leading-tight truncate hover:underline">{{ c.name }}</NuxtLink>
+                  <AdminStatus class="shrink-0">{{ typeLabel[c.type] || c.type }}</AdminStatus>
                 </div>
+                <AdminStatus v-if="c.added && !c.sharedEvents" tone="info" class="mt-1">Added by you</AdminStatus>
                 <p class="mt-0.5 text-sm text-muted-foreground truncate">@{{ c.username }}<template v-if="c.city"> · {{ c.city }}</template></p>
                 <p v-if="c.sharedEvents" class="mt-1.5 text-xs text-muted-foreground flex items-center gap-1.5 min-w-0">
                   <CalendarDays class="size-3.5 shrink-0" aria-hidden="true" />
-                  <span class="truncate">
+                  <span class="min-w-0 truncate">
                     {{ c.sharedEvents }} shared {{ c.sharedEvents === 1 ? 'event' : 'events' }}<template v-if="c.next || c.last"> · {{ c.next ? 'next' : 'last' }}:
                     <NuxtLink :to="(c.next || c.last)!.href" class="text-foreground hover:underline">{{ (c.next || c.last)!.name }}</NuxtLink><template v-if="(c.next || c.last)!.startDate">, {{ monthYear((c.next || c.last)!.startDate) }}</template></template>
                   </span>
@@ -325,8 +325,8 @@ async function add(username: string) {
             <button type="button" class="text-xs font-semibold text-muted-foreground hover:text-foreground" :aria-expanded="showHidden" @click="showHidden = !showHidden">
               {{ showHidden ? 'Hide' : 'Show' }} {{ net.hidden.length }} hidden
             </button>
-            <div v-if="showHidden" class="mt-2 grid gap-2">
-              <div v-for="c in net.hidden" :key="c.username" class="flex items-center gap-3 rounded-xl border border-dashed px-4 py-2.5">
+            <div v-if="showHidden" class="mt-2 grid grid-cols-[minmax(0,1fr)] gap-2">
+              <div v-for="c in net.hidden" :key="c.username" class="flex min-w-0 items-center gap-3 rounded-xl border border-dashed px-4 py-2.5">
                 <div class="flex-1 min-w-0">
                   <p class="text-sm font-bold truncate">{{ c.name }} <span class="font-normal text-muted-foreground">· {{ typeLabel[c.type] || c.type }}</span></p>
                   <p class="text-xs text-muted-foreground truncate">@{{ c.username }}</p>
