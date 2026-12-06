@@ -5,8 +5,10 @@
  * Archived (Restore brings one back as a draft). Each row says what it still needs.
  * Upcoming and Past also list events run by others that my pages take part in
  * (at my venue, my organizer page, my artist in the line-up), with my role.
- * Upcoming: tick events (or "Select today's") and cancel them at once (RAZ-948):
+ * Upcoming: tick events and cancel them at once (RAZ-948):
  * they stay listed as "Cancelled" and everyone who signed up is emailed.
+ * Every tab also deletes events you manage: they leave the lists, and nobody
+ * is emailed.
  */
 import { Plus, ExternalLink, ArchiveRestore } from 'lucide-vue-next'
 import { eventLocalDate, eventLocalTime, eventLocalWeekday } from '#shared/utils/eventTime'
@@ -54,16 +56,22 @@ const rows = computed(() => data.value?.[tab.value] ?? [])
 const selected = ref<string[]>([])
 watch([tab, businessProfile], () => { selected.value = [] })
 const canCancel = (e: any) => tab.value === 'upcoming' && e.canEdit && e.published && !e.cancelledAt
-const isToday = (e: any) => eventLocalDate(e.startDate, tz(e)) === eventLocalDate(new Date(), tz(e))
-const todays = computed(() => rows.value.filter((e: any) => canCancel(e) && isToday(e)).map((e: any) => e.id as string))
+const canDelete = (e: any) => !!e.canEdit
 function toggle(id: string, on: boolean) {
   selected.value = on ? [...new Set([...selected.value, id])] : selected.value.filter(x => x !== id)
 }
-const cancelNotice = ref<string | null>(null)
+const cancellableSelected = computed(() => selected.value.filter(id => rows.value.some((e: any) => e.id === id && canCancel(e))))
+const selectedNames = computed(() => selected.value.map(id => rows.value.find((e: any) => e.id === id)?.name || 'this event'))
+const listNotice = ref<string | null>(null)
 async function onCancelled(r: { notified: number; count: number }) {
   selected.value = []
   await load()
-  cancelNotice.value = `${r.count} ${r.count === 1 ? 'event' : 'events'} cancelled.${r.notified ? ` We’re emailing the ${r.notified} ${r.notified === 1 ? 'person' : 'people'} who signed up.` : ''}`
+  listNotice.value = `${r.count} ${r.count === 1 ? 'event' : 'events'} cancelled.${r.notified ? ` We’re emailing the ${r.notified} ${r.notified === 1 ? 'person' : 'people'} who signed up.` : ''}`
+}
+async function onDeleted(r: { count: number; ids: string[] }) {
+  selected.value = selected.value.filter(id => !r.ids.includes(id))
+  await load()
+  listNotice.value = `${r.count} ${r.count === 1 ? 'event' : 'events'} deleted. Nobody was emailed.`
 }
 const tz = (e: { timezone: string | null }) => e.timezone || 'Europe/Berlin'
 function when(e: any) {
@@ -95,16 +103,24 @@ function when(e: any) {
       </Button>
     </div>
 
-    <div v-if="tab === 'upcoming' && (todays.length || selected.length)" class="mt-4 flex flex-wrap items-start gap-3 rounded-2xl border bg-card p-4" data-testid="cancel-bar">
-      <p class="min-w-0 flex-1 text-sm text-muted-foreground">
-        <template v-if="selected.length">{{ selected.length }} selected.</template>
-        <template v-else>Something came up? Tick the events to cancel, or pick today’s.</template>
-      </p>
-      <Button v-if="todays.length && selected.length !== todays.length" type="button" variant="outline-pill" size="pill-sm" @click="selected = [...todays]">Select today’s ({{ todays.length }})</Button>
-      <Button v-if="selected.length" type="button" variant="ghost" size="sm" @click="selected = []">Clear</Button>
-      <BusinessCancelEvents v-if="selected.length" :key="selected.join(',')" :ids="selected" id-prefix="list-cancel" :label="`Cancel ${selected.length} selected`" class="basis-full" @cancelled="onCancelled" />
+    <div
+      v-if="!loading && rows.length"
+      role="toolbar"
+      aria-label="Selected events"
+      class="mt-3 flex h-9 items-center gap-0.5 overflow-x-auto rounded-xl border bg-muted/70 px-1"
+      data-testid="cancel-bar"
+    >
+      <span
+        class="flex h-7 shrink-0 items-center rounded-lg px-1.5 text-xs font-bold tabular-nums"
+        :class="selected.length ? 'bg-background text-foreground' : 'text-muted-foreground'"
+      >{{ selected.length }} selected</span>
+      <span class="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+      <Button type="button" variant="outline" class="h-7 shrink-0 bg-background px-1.5 text-xs" title="Uncheck all" :disabled="!selected.length" @click="selected = []">Unselect</Button>
+      <span class="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+      <BusinessDeleteEvents compact :ids="selected" :names="selectedNames" label="Delete selected" title="Remove the selected events. Nobody is emailed." @deleted="onDeleted" />
+      <BusinessCancelEvents v-if="tab === 'upcoming'" compact :ids="cancellableSelected" id-prefix="list-cancel" label="Cancel events" title="Mark the selected events as cancelled and email everyone who signed up." @cancelled="onCancelled" />
     </div>
-    <p v-if="cancelNotice" role="status" class="mt-4 rounded-xl bg-success/10 px-3 py-2 text-sm font-bold text-wd-green-700">{{ cancelNotice }}</p>
+    <p v-if="listNotice" role="status" class="mt-4 rounded-xl bg-success/10 px-3 py-2 text-sm font-bold text-wd-green-700">{{ listNotice }}</p>
 
     <AdminState v-if="error" kind="error" :message="error" />
     <AdminState v-if="loading" kind="loading" />
@@ -117,7 +133,7 @@ function when(e: any) {
 
     <div v-else class="mt-4 grid grid-cols-[minmax(0,1fr)] gap-2">
       <div v-for="e in rows" :key="e.id" class="flex items-center gap-4 rounded-2xl border bg-card p-4">
-        <Checkbox v-if="canCancel(e)" :model-value="selected.includes(e.id)" :aria-label="`Select ${e.name} to cancel`" @update:model-value="(on: boolean) => toggle(e.id, on)" />
+        <Checkbox v-if="canDelete(e)" :model-value="selected.includes(e.id)" :aria-label="`Select ${e.name}`" @update:model-value="(on: boolean) => toggle(e.id, on)" />
         <div class="w-24 shrink-0">
           <p class="text-xs font-bold uppercase tracking-wider text-secondary">{{ when(e) }}</p>
           <p class="text-sm font-bold">{{ eventLocalTime(e.startDate, tz(e)) }}</p>

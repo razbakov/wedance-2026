@@ -110,7 +110,7 @@ Business → event → **Door** (`/business/events/[id]/door`), built for a phon
 
 ## Cancelling an event (RAZ-948)
 
-Business → event → **Cancel** (or Business → Events: tick events / "Select today's" → cancel them at once), MCP
+Business → event → **Cancel** (or Business → Events: tick events → cancel them at once), MCP
 `cancel_event` (preview with how many people will be emailed → `confirm_token`; `undo`). `businessEvents.cancel`
 sets `events.cancelled_at` / `cancel_reason` / `cancelled_by` (0068); the event stays published and listed, crossed
 out with the reason on `/events/[id]`, the city page and `/@handle`, and in the profile feed
@@ -122,6 +122,8 @@ email — `auth.requestMagicLink` with `guest` keeps it on that browser's `event
 the weekend page; one email per address, never the canceller). Ticket holders
 are told to contact the organiser — refunds stay manual.
 Only published, not-yet-over events can be cancelled.
+
+**Delete** (Business → Events, every tab — Upcoming, Drafts, Past, Archived — and the editor): `businessEvents.delete`. The event leaves those lists and the public pages, and nobody is emailed (cancel if they should be told). An event created on WeDance is removed, along with plans and reviews that point at it. One mirrored from wedance.vip stays as a tombstone (`archived`, `editedAt`, `sourceRef.removed`) so the daily sync does not publish it again, and it is hidden from Archived too. Web only — not in `PROCEDURE_SCOPES`, so a connected app cannot delete. Taking a live event down needs `business:publish`.
 
 **It's on again (RAZ-969):** the editor's "It's on again" (`BusinessUncancelEvent`) first asks
 `businessEvents.uncancelPreview` how many people got the cancellation email, then offers "On again + email N people"
