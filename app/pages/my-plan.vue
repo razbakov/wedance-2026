@@ -21,7 +21,7 @@ import { citySlug as toCitySlug } from '#shared/utils/citySearch'
 import { initialOf } from '#shared/utils/initials'
 import { festivalYearLine } from '#shared/utils/festivalYearLine'
 import { planView, authPending } from '~/lib/planView'
-import { isYearTurn } from '#shared/utils/yearReview'
+import { isYearTurn, lookBackYear } from '#shared/utils/yearReview'
 import { yearShareUrl, type YearStoryFestival } from '#shared/utils/yearStory'
 
 definePageMeta({ layout: false })
@@ -232,34 +232,23 @@ const ownPlanLoaded = ref(false)
 function loadOwnPlan() {
   loadGoalsFromDb()
   loadDiscoverDeck()
-  loadChatgptConnection()
   return Promise.all([loadCoursesFromDb(), loadWeekSocials(), loadMyPlanFestivals()])
     .finally(() => { ownPlanLoaded.value = true })
 }
-// "WeDance in ChatGPT" sits at the top of the plan until the dancer has
-// connected the ChatGPT app (an OAuth grant from an OpenAI client), then it
-// shrinks to one line at the bottom. "Hide for now" is per browser.
-const chatgptConnected = ref<boolean | null>(null)
-const CHATGPT_HIDE_KEY = 'wd:my-plan:chatgpt-hidden'
-const chatgptHidden = ref(false)
-async function loadChatgptConnection() {
-  try { chatgptHidden.value = localStorage.getItem(CHATGPT_HIDE_KEY) === '1' } catch { /* storage blocked */ }
-  try {
-    const rows = await $trpc.oauth.connections.query()
-    chatgptConnected.value = rows.some(r => /openai|chatgpt/i.test(`${r.app.name} ${r.app.uri ?? ''} ${r.app.domain ?? ''}`))
-  } catch {
-    chatgptConnected.value = false
-  }
-}
-function hideChatgptPitch() {
-  chatgptHidden.value = true
-  try { localStorage.setItem(CHATGPT_HIDE_KEY, '1') } catch { /* storage blocked */ }
-}
-const showChatgptPitch = computed(() => !chatgptHidden.value && chatgptConnected.value === false)
 
-// Your year in dance (RAZ-966): a banner at the top around the turn of the
-// year (December, January) for signed-in dancers; a quiet link the rest of it.
-const showYearReviewBanner = computed(() => isSignedIn.value && isYearTurn() && viewState.value !== 'loading')
+// Your year in dance (RAZ-966): one dismissible line above the tabs around the
+// turn of the year (December, January). The quiet link under Your festivals
+// stays the rest of the year, and again once this line is hidden.
+const hydrated = useHydrated()
+const yearLineKey = `wd:my-plan:year-line:${lookBackYear(new Date())}`
+const yearLineHidden = ref(false)
+if (import.meta.client) {
+  try { yearLineHidden.value = localStorage.getItem(yearLineKey) === '1' } catch { /* storage blocked */ }
+}
+function hideYearLine() {
+  yearLineHidden.value = true
+  try { localStorage.setItem(yearLineKey, '1') } catch { /* storage blocked */ }
+}
 
 const viewState = computed(() => planView({
   signedIn: isSignedIn.value,
@@ -267,6 +256,7 @@ const viewState = computed(() => planView({
   loaded: ownPlanLoaded.value && yearPlanLoaded.value,
   empty: picked.value.length === 0 && courses.value.length === 0 && socials.value.length === 0,
 }))
+const showYearLine = computed(() => hydrated.value && isSignedIn.value && isYearTurn() && viewState.value === 'plan' && !yearLineHidden.value)
 
 // Refetch hangouts and city events when city changes
 watch(() => dancerCity.value, () => {
@@ -1124,7 +1114,7 @@ const ZOOM_TABS: { id: Zoom; label: string }[] = [
   { id: 'today', label: 'Today' }, { id: 'week', label: 'Week' }, { id: 'month', label: 'Month' }, { id: 'year', label: 'Year' },
 ]
 const ZOOM_HASH: Record<string, Zoom> = {
-  '#today': 'today', '#tonight': 'today',
+  '#today': 'today', '#tonight': 'today', '#dance-friends': 'today',
   '#week': 'week', '#socials': 'week',
   '#month': 'month', '#courses': 'month',
   '#year': 'year', '#festivals': 'year', '#goals': 'year',
@@ -1184,9 +1174,9 @@ const goalsSummary = computed(() => goalsList.value.length
 
 // -----------------------------------------------------------------------
 // DISCOVER · "Meet new friends" lives on its own page, /meet (RAZ-989).
-// My plan keeps two things from plan.discover: the entry card (first faces
-// waiting + how many) and the nudges built from earlier Yes swipes — "2
-// dancers you said yes to are heading to X — add it?" in Your festivals.
+// On a plan the card sits under tonight, and only when you are going out and
+// people are waiting. An empty plan still shows it. The nudges from earlier
+// Yes swipes — "2 dancers you said yes to are heading to X" — stay in Your festivals.
 // -----------------------------------------------------------------------
 type FestivalNudge = { festivalSlug: string; festivalName: string; festivalColor: string; dancerNames: string[]; dismissed: boolean }
 const festivalNudges = ref<FestivalNudge[]>([])
@@ -1194,6 +1184,8 @@ const meetPeople = ref<MeetCard[]>([])
 const meetLoaded = ref(false)
 const meetFaces = computed(() => meetPeople.value.slice(0, 3))
 const meetCount = computed<number | null>(() => meetLoaded.value ? meetPeople.value.length : null)
+// On a plan, the card sits under tonight, and only when you are going out and people are waiting.
+const goingTonight = computed(() => todayPlans.value.some(s => !s.isClass))
 
 /** Load the entry card's people and the festival nudges for signed-in users. */
 async function loadDiscoverDeck() {
@@ -1262,8 +1254,8 @@ function cardSummary(f: CatalogueEntry) {
 
     <main>
 
-    <!-- HERO -->
-    <section v-if="viewState !== 'signed-out'" class="max-w-4xl mx-auto px-4 pt-12 pb-6 text-center">
+    <!-- HERO — only while the plan is empty. A plan opens on the time tabs. -->
+    <section v-if="viewState === 'empty'" class="max-w-4xl mx-auto px-4 pt-12 pb-6 text-center">
       <div class="text-sm tracking-widest uppercase mb-3 text-secondary">
         <template v-if="isSignedIn">Hey, {{ dancerName || 'dancer' }}</template>
         <template v-else>Your plan</template>
@@ -1284,11 +1276,6 @@ function cardSummary(f: CatalogueEntry) {
           Every festival you picked, in one place — with the one thing to do this week.
         </template>
       </p>
-    </section>
-
-    <!-- YOUR YEAR IN DANCE (RAZ-966) · up front around the turn of the year. -->
-    <section v-if="showYearReviewBanner" class="max-w-4xl mx-auto px-4 pb-6">
-      <YearReviewEntry variant="banner" />
     </section>
 
     <!-- ONBOARDING GUARD — signed in but not onboarded. Gentle, not a trap. -->
@@ -1364,7 +1351,7 @@ function cardSummary(f: CatalogueEntry) {
             </NuxtLink>
           </Button>
         </div>
-        <YearReviewEntry v-if="!showYearReviewBanner" variant="link" class="mt-6" />
+        <YearReviewEntry variant="link" class="mt-6" />
       </div>
       <!-- Nothing picked yet is no reason not to meet people (RAZ-989). -->
       <MeetFriendsEntry :faces="meetFaces" :count="meetCount" surface="my_plan_empty" class="mt-6" />
@@ -1372,26 +1359,12 @@ function cardSummary(f: CatalogueEntry) {
       <MeetMatches class="mt-6" />
     </section>
 
-    <!-- SIGNED IN, WITH PICKS -->
-    <section v-else class="max-w-4xl mx-auto px-4 py-6 pb-16">
-      <!-- WEDANCE IN CHATGPT · until the dancer has connected it. -->
-      <ChatgptPlanPitch
-        v-if="showChatgptPitch"
-        surface="my_plan_top"
-        :city="dancerCity"
-        :style="dancerStyles[0]"
-        dismissible
-        class="mb-10"
-        @dismiss="hideChatgptPitch"
-      />
-
-      <!-- MEET NEW FRIENDS · its own page (/meet, RAZ-989); first thing in the plan. -->
-      <MeetFriendsEntry :faces="meetFaces" :count="meetCount" surface="my_plan" class="mt-2" />
-      <!-- YOUR DANCE FRIENDS · mutual yeses, each with a night out (RAZ-985). -->
-      <MeetMatches class="mt-6" @planned="loadWeekSocials" />
+    <!-- SIGNED IN, WITH PICKS — the time tabs are the page. -->
+    <section v-else class="max-w-4xl mx-auto px-4 pt-4 pb-16">
+      <YearReviewEntry v-if="showYearLine" variant="banner" class="mb-2" @dismiss="hideYearLine" />
 
       <!-- ZOOM TABS (RAZ-1006): Today / Week / Month / Year — each holds everything in its span. -->
-      <div class="mt-12 sticky top-0 z-20 -mx-4 px-4 py-2 bg-background/95 backdrop-blur" data-testid="plan-zoom">
+      <div class="sticky top-0 z-20 -mx-4 px-4 py-2 bg-background/95 backdrop-blur" data-testid="plan-zoom">
         <div class="grid grid-cols-4 gap-1 rounded-full border bg-white p-1" style="border-color:color-mix(in srgb, var(--wd-brown-900) 13.3%, transparent);" role="tablist" aria-label="Your plan by time">
           <button
             v-for="t in ZOOM_TABS"
@@ -1583,6 +1556,15 @@ function cardSummary(f: CatalogueEntry) {
               </div>
           </template>
         </div>
+        <MeetFriendsEntry
+          v-if="goingTonight && meetCount"
+          :faces="meetFaces"
+          :count="meetCount"
+          surface="my_plan"
+          class="mt-4"
+        />
+        <!-- YOUR DANCE FRIENDS · mutual yeses, each with a night out (RAZ-985). -->
+        <MeetMatches class="mt-6" @planned="loadWeekSocials" />
       </div>
 
       <!-- WEEK · the next seven days, nights and classes by day; the weekend story under it. -->
@@ -1844,7 +1826,7 @@ function cardSummary(f: CatalogueEntry) {
         <div id="festivals" class="mb-4 scroll-mt-20">
           <h2 class="text-3xl leading-tight font-display text-foreground">Your festivals</h2>
           <p class="mt-1 text-sm text-muted-foreground font-sans">{{ yearSummary }}</p>
-          <YearReviewEntry v-if="!showYearReviewBanner" variant="link" class="mt-2" />
+          <YearReviewEntry v-if="!showYearLine" variant="link" class="mt-2" />
         </div>
 
         <!-- Nudges from Discover swipes — "3 friends heading to X, add it?" -->
@@ -2252,7 +2234,7 @@ function cardSummary(f: CatalogueEntry) {
 
     </section>
 
-    <section v-if="isSignedIn && !(viewState === 'plan' && showChatgptPitch)" class="max-w-4xl mx-auto px-4 pb-10 text-center font-sans">
+    <section v-if="isSignedIn" class="max-w-4xl mx-auto px-4 pb-10 text-center font-sans">
       <AiAppCta surface="my_plan" variant="inline" label="Plan your weekend in ChatGPT">
         Rather ask than scroll?
       </AiAppCta>
