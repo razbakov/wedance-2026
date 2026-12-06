@@ -60,6 +60,9 @@ function dataFor(proc: string, withNight: boolean): unknown {
     case 'plan.listDetailed':
     case 'plan.myPlan':
     case 'events.byCity':
+    case 'booking.upcomingByCity':
+    case 'cityVideo.listApproved':
+    case 'giveaway.listActive':
     case 'festivalSignup.myTickets':
       return []
     case 'plan.myCourses': return { courses: [] }
@@ -146,6 +149,10 @@ When('I tap Munich in the phone tab bar', async ({ page }) => {
 Then('I am on the Munich city page', async ({ page }) => {
   await expect(page).toHaveURL(/\/cities\/munich\/?$/)
   await expect(page.getByRole('heading', { name: 'Munich', level: 1 })).toBeVisible()
+  // The week's events arrive after the heading. Wait them out so a bad payload
+  // cannot tear the page down between this step and the All cities tap.
+  await page.waitForResponse(r => r.url().includes('upcomingByCity'), { timeout: 5000 }).catch(() => {})
+  await expect(page.getByRole('link', { name: 'All cities' })).toBeVisible()
 })
 
 When('I tap All cities', async ({ page }) => {
