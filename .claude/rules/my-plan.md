@@ -44,8 +44,10 @@ No auto-posting: Instagram's publishing API is Business/Creator-only and the Met
 ## My plan: Today / Week / Month / Year (RAZ-1006)
 
 `/my-plan` is four tabs (sketch `/sketches/plan-zoom`, variant A; opens on Today). Each tab holds everything in its span,
-of every kind — a Sunday class is in Today on Sunday, in Week and in Month. **Today**: tonight's nights and classes, each
-with the hangouts posted for it, then "Also out tonight", and "I'm out". **Week**: the next seven days by day + the weekend
+of every kind — a Sunday class is in Today on Sunday, in Week and in Month. A plan opens on the tabs; the greeting
+is only the empty plan. **Today**: tonight's nights and classes, each
+with the hangouts posted for it, then "Also out tonight", and "I'm out". Meet new friends sits under that when you are
+going out and people are waiting; your dance friends follow it. **Week**: the next seven days by day + the weekend
 story (nights only). **Month**: the next 30 days grouped this week / next week / later, then **Your courses**. **Year**:
 **Your festivals** (+ the year story) and **Your goals**. One feed: `plan.weekSocials({ days: 30 })` with classes
 (`isClass`), every class of a planned course (`everyClass`); `weekend.share` / `planCounts` still call `weekSocials`
@@ -56,7 +58,7 @@ open their tab (`#tonight`, `#socials`, `#courses`, `#festivals`, `#goals`; the 
 
 A Yes in Meet new friends (`/meet`, `discover_swipes`) or a wave on a festival page (`festival_waves`, paired per
 festival) that comes back is a **match**: `plan.meetMatches` → `server/utils/meetMatches.ts`, one list per other dancer
-(public profiles with a photo only). Shown on My plan under the Meet entry as **Your dance friends** (`MeetMatches.vue`,
+(public profiles with a photo only). Shown on My plan inside Today, under the Meet entry, as **Your dance friends** (`MeetMatches.vue`,
 sketch `/sketches/meet-matches` variant D), newest first, "New" for 7 days. Each match has one night out in the next 14
 days (both going › they're going › I'm going › a social in my city that suits both): **I'm going too** adds it with
 `plan_items.metadata.with = <their id>` (that match sees "<name> is going" even without `share_going`), **Next time** is
@@ -78,9 +80,9 @@ deck — and the other dancer gets one email, "<name> said yes too" (`server/uti
 
 `/my-year` is only the look back at the dancer's year, told as a story (Wrapped style) to post at New Year, ending on
 "Plan <next year>" (→ My plan's "Your festivals"). The festival year is planned and shared in My plan: the year story
-(`YearStory`, RAZ-897) sits in place under "Your festivals", for the festivals still ahead. Found in My plan only (`YearReviewEntry`): a
-banner at the top in December and January (`isYearTurn`), a quiet link under "Your festivals" (and on an empty plan) the rest
-of the year; not in the footer or account menu. Year = `lookBackYear` (last year in January, else this one).
+(`YearStory`, RAZ-897) sits in place under "Your festivals", for the festivals still ahead. Found in My plan only (`YearReviewEntry`): one dismissible line above the tabs in December and January (`isYearTurn`),
+a quiet link under "Your festivals" (and on an empty plan) the rest of the year, and again once that line is hidden;
+not in the footer or account menu. Year = `lookBackYear` (last year in January, else this one).
 A "night" = a past, not-cancelled event of that year the dancer was going to — Going! (plan_items), a confirmed poll
 answer other than "next", an attendance, a weekend they shared or joined — plus real festivals in their year plan;
 intent, not proof, so the copy says "nights you were going to". Mock ids never resolve (only real `events` / `festivals`

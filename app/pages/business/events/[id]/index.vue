@@ -272,6 +272,9 @@ async function onUncancelled(r: { notified: number }) {
     ? `It’s on again. We’re emailing the ${r.notified} ${r.notified === 1 ? 'person' : 'people'} who got the cancellation: “Good news, it’s on again”.`
     : 'It’s on again: the “Cancelled” mark is gone. Nobody was emailed.'
 }
+async function onDeleted() {
+  await navigateTo('/business/events')
+}
 const confirmArchive = ref(false)
 const archiving = ref(false)
 async function archive(series = false) {
@@ -404,7 +407,7 @@ async function archive(series = false) {
             <Button type="button" variant="outline-pill" size="pill-sm" class="mt-3" :loading="restoring" @click="restore"><ArchiveRestore /> Restore</Button>
           </template>
           <template v-else>
-          <p class="mt-1 text-sm text-muted-foreground">A mistake or a duplicate? Archiving takes it off WeDance without telling anyone.</p>
+          <p class="mt-1 text-sm text-muted-foreground">Take it off WeDance for now. It moves to Archived, and Restore brings it back as a draft. Nobody is emailed.</p>
           <Button v-if="!confirmArchive" type="button" variant="destructive" size="sm" class="mt-3" @click="confirmArchive = true"><Archive /> Archive event</Button>
           <div v-else class="mt-3 flex flex-wrap items-center gap-2">
             <span class="text-sm font-bold">Archive “{{ ev.name }}”?</span>
@@ -416,6 +419,7 @@ async function archive(series = false) {
             <Button type="button" variant="ghost" size="sm" @click="confirmArchive = false">Keep it</Button>
           </div>
           </template>
+          <BusinessDeleteEvents :ids="[ev.id]" :names="[ev.name]" label="Delete this event" class="mt-3" @deleted="onDeleted" />
         </div>
       </section>
       </div>

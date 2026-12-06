@@ -65,12 +65,16 @@ export default defineNuxtPlugin({
     return {
       provide: {
         trpc,
-        setAuthToken: (token: string | null) => {
+        // `persist: false` changes only this tab's token and leaves the shared
+        // cookie alone — another tab may already hold a newer session there.
+        setAuthToken: (token: string | null, { persist = true }: { persist?: boolean } = {}) => {
           authToken.value = token
-          if (import.meta.client) {
+          if (import.meta.client && persist) {
             sessionCookieRef.value = token
           }
         },
+        /** The token this tab sends, which can differ from the cookie another tab rewrote. */
+        authToken: () => authToken.value,
       },
     }
   },

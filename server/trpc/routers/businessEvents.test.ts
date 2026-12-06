@@ -177,6 +177,55 @@ describe.skipIf(!DATABASE_URL)('businessEvents router', () => {
     expect(theirs.comingUp).toHaveLength(0)
   })
 
+  it('delete removes a draft, a past night and an archived event from every tab', async () => {
+    const { id: draftId } = await caller(owner).businessEvents.create({ ...base, published: false, hostUsername: orgHandle, name: `${tag} To delete` })
+    await db.insert(schema.planItems).values({ dancerId: owner, itemType: 'event', itemId: draftId })
+    await expect(caller(stranger).businessEvents.delete({ ids: [draftId] })).rejects.toThrow('You don’t manage this event.')
+    expect(await caller(owner).businessEvents.deletePreview({ ids: [draftId] })).toMatchObject({ signedUp: 0 })
+    await caller(owner).businessEvents.delete({ ids: [draftId] })
+    const [gone] = await db.select({ id: schema.events.id }).from(schema.events).where(eq(schema.events.id, draftId))
+    expect(gone).toBeUndefined()
+    const [plan] = await db.select({ id: schema.planItems.id }).from(schema.planItems).where(eq(schema.planItems.itemId, draftId))
+    expect(plan).toBeUndefined()
+
+    const { id: pastId } = await caller(owner).businessEvents.create({ ...base, hostUsername: orgHandle, name: `${tag} Past` })
+    const yesterday = new Date(Date.now() - 2 * 86400_000)
+    await db.update(schema.events).set({ startDate: yesterday, endDate: yesterday }).where(eq(schema.events.id, pastId))
+    const before = await caller(owner).businessEvents.list({ profile: orgHandle })
+    expect(before.past.some((e: any) => e.id === pastId)).toBe(true)
+    await caller(owner).businessEvents.delete({ ids: [pastId] })
+
+    const { id: archivedId } = await caller(owner).businessEvents.create({ ...base, published: false, hostUsername: orgHandle, name: `${tag} Archived` })
+    await caller(owner).businessEvents.archive({ id: archivedId })
+    await caller(owner).businessEvents.delete({ ids: [archivedId] })
+
+    const after = await caller(owner).businessEvents.list({ profile: orgHandle })
+    for (const id of [draftId, pastId, archivedId]) {
+      expect(after.upcoming.some((e: any) => e.id === id)).toBe(false)
+      expect(after.drafts.some((e: any) => e.id === id)).toBe(false)
+      expect(after.past.some((e: any) => e.id === id)).toBe(false)
+      expect(after.archived.some((e: any) => e.id === id)).toBe(false)
+    }
+  })
+
+  it('delete keeps a synced event as a tombstone so the v3 sync cannot recreate it', async () => {
+    const { id } = await caller(owner).businessEvents.create({ ...base, hostUsername: orgHandle, name: `${tag} Synced` })
+    await db.update(schema.events).set({ source: 'wedance-v3', sourceId: `${tag}-src`, sourceRef: {} }).where(eq(schema.events.id, id))
+    await caller(owner).businessEvents.delete({ ids: [id] })
+    const [kept] = await db.select().from(schema.events).where(eq(schema.events.id, id))
+    expect(kept.archived).toBe(true)
+    expect(kept.published).toBe(false)
+    expect(kept.editedAt).toBeTruthy()
+    expect(kept.sourceRef.removed).toBe(true)
+    const lists = await caller(owner).businessEvents.list({ profile: orgHandle })
+    expect(lists.upcoming.some((e: any) => e.id === id)).toBe(false)
+    expect(lists.drafts.some((e: any) => e.id === id)).toBe(false)
+    expect(lists.past.some((e: any) => e.id === id)).toBe(false)
+    expect(lists.archived.some((e: any) => e.id === id)).toBe(false)
+    await expect(caller(owner).businessEvents.get({ id })).rejects.toThrow('Event not found.')
+    await expect(caller(owner).businessEvents.restore({ id })).rejects.toThrow('This event was deleted.')
+  })
+
   it('archive removes an event from the lists', async () => {
     const { drafts } = await caller(owner).businessEvents.list()
     const target = drafts.find((e: any) => e.name === `${tag} Draft`)!
