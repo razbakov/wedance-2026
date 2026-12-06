@@ -5,9 +5,9 @@
  * Desktop (sm+): brand · Festivals / Cities / Artists / Find your dance ·
  * bell · My plan · AccountMenu (profile, year, settings, Business, sign out).
  * The match count lives on the bell only. My plan has no number.
- * Phone: slim top bar (My plan icon + avatar-only AccountMenu when signed in),
- * section chips on the Explore pages, and SiteTabBar (Explore · Cities ·
- * My plan · Me). Chosen from /sketches/nav (prototype E).
+ * Phone: slim top bar (bell when signed in; My plan and Me are tabs),
+ * section chips on the Explore pages, and SiteTabBar (My plan · your city,
+ * or Cities · Explore · Me). Chosen from /sketches/nav (prototype E).
  * The Business layout uses the same AccountMenu + SiteTabBar in business mode.
  */
 import { CalendarDays, MapPin, Sparkles, Users, Music } from 'lucide-vue-next'
@@ -56,14 +56,16 @@ const onPlan = computed(() => under('/my-plan') || under('/my-year'))
         <template v-if="appearsSignedIn">
           <NuxtLink
             to="/my-plan"
-            class="flex items-center gap-1.5 text-sm font-semibold transition-colors"
+            class="hidden sm:flex items-center gap-1.5 text-sm font-semibold transition-colors"
             :class="onPlan ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
             aria-label="My plan"
           >
             <CalendarDays class="w-5 h-5" />
-            <span class="hidden sm:inline">My plan</span>
+            My plan
           </NuxtLink>
-          <AccountMenu mode="dance" />
+          <div class="hidden sm:block">
+            <AccountMenu mode="dance" />
+          </div>
         </template>
         <template v-else>
           <!-- Organisers come in through the footer's "For organizers" and their own page's claim (RAZ-981). -->

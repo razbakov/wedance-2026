@@ -15,6 +15,10 @@ const props = defineProps<{
   label?: string
   /** Field id prefix, unique on the page. */
   idPrefix?: string
+  /** One short button. The form opens in a dialog, so the list toolbar does not grow. */
+  compact?: boolean
+  /** Shown on hover. The dialog is where the outcome is spelled out. */
+  title?: string
 }>()
 const emit = defineEmits<{ cancelled: [result: { notified: number; count: number }] }>()
 
@@ -70,9 +74,31 @@ const who = computed(() => {
 </script>
 
 <template>
-  <div>
-    <Button v-if="!open" type="button" variant="destructive" size="sm" :disabled="!ids.length" @click="start"><Ban /> {{ label || 'Cancel event' }}</Button>
-    <form v-else class="grid gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3" novalidate data-testid="cancel-events-form" @submit.prevent="submit">
+  <div class="inline-flex">
+    <Button v-if="compact || !open" type="button" :variant="compact ? 'outline' : 'destructive'" :size="compact ? undefined : 'sm'" :class="compact ? 'h-7 bg-background px-1.5 text-xs' : ''" :title="title" :disabled="!ids.length" @click="start"><Ban v-if="!compact" /> {{ label || 'Cancel event' }}</Button>
+    <Dialog v-if="compact" v-model:open="open">
+      <DialogContent class="sm:max-w-md">
+        <form class="grid gap-3" novalidate data-testid="cancel-events-form" @submit.prevent="submit">
+          <DialogHeader>
+            <DialogTitle>{{ many ? `Cancel ${ids.length} events?` : 'Cancel this event?' }}</DialogTitle>
+            <DialogDescription>
+              {{ many ? 'They stay' : 'It stays' }} listed as “Cancelled”. You can undo it.
+              <span v-if="loadingPreview"> Checking who signed up…</span>
+              <span v-else-if="preview"> {{ who }}</span>
+            </DialogDescription>
+          </DialogHeader>
+          <Field :id="fid" label="Reason" optional :error="errors.reason">
+            <Textarea v-model="form.reason" :rows="2" maxlength="280" v-bind="fieldAttrs('reason', `${fid}-error`)" />
+          </Field>
+          <AdminState v-if="error" kind="error" :message="error" />
+          <div class="flex flex-wrap items-center gap-2">
+            <Button type="submit" variant="destructive" size="sm" :loading="saving" :disabled="loadingPreview"><Ban /> {{ many ? `Cancel ${ids.length}` : 'Yes, cancel' }}</Button>
+            <Button type="button" variant="ghost" size="sm" @click="open = false">Keep {{ many ? 'them' : 'it' }}</Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+    <form v-else-if="open" class="grid gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3" novalidate data-testid="cancel-events-form" @submit.prevent="submit">
       <p class="text-sm font-bold">{{ many ? `Cancel ${ids.length} events?` : 'Cancel this event?' }}</p>
       <p class="text-sm text-muted-foreground">
         {{ many ? 'They stay' : 'It stays' }} on WeDance and your website, marked “Cancelled” with your reason. You can undo it.
