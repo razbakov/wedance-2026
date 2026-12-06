@@ -17,13 +17,10 @@ paths:
 `businessEvents.copy`: drafts only, same local start time, one series when repeated) or **From scratch** (Run by,
 type, music, date, start time; city from the host; name suggested by `shared/utils/eventStart.ts`
 `suggestEventName`, e.g. "Salsa Party · Thursday", editable). Each makes a draft ("Publish it now" stays) and
-opens the editor, which shows **Steps** (`BusinessEventSteps`, `app/lib/eventSteps.ts`): what and when → venue →
-line-up → entry → flyer → publish, done/to do from the saved event's gaps/flyer/published, one card open at a
-time (`BusinessEventForm` `focus()`). A new draft opens on its first step to do. **Publish** (RAZ-1026) is a big
-button on that step while the event is still a draft: one click saves and publishes, then a dialog confirms it
-(dancers can see it now, with the event's link). The save bar's Published checkbox stays only once it's live
-(to take it offline), and on synced or archived events, which have no steps. Line-up and entry show what the
-host's other events suggest (`pastEventHints`: artists booked before, last time's price). Same order as MCP
+opens the editor on **Details**. The editor's tabs are Details, **Check-in** (Who's coming,
+and the door list from that card) and Content plan. **Publish** is the save bar's Published
+checkbox: tick it and save. Line-up and entry show what the host's other events suggest
+(`pastEventHints`: artists booked before, last time's price). Same order as MCP
 `create_event`.
 
 **Back and the unfinished form (RAZ-1024):** choosing a path puts `?start=post|copy|scratch` on the URL
@@ -106,7 +103,7 @@ editor's panel is that same return.
 
 ## Door check-in (RAZ-928)
 
-Business → event → **Door** (`/business/events/[id]/door`), built for a phone: search by name, then one tap. The list is who is actually coming — an RSVP other than “next time” (a signed-out guest keeps the name they typed), Going!, a ticket, and a festival pass when the event is that festival. `attendance.checkIn` writes `attendances.checked_in_at` (a signed-out RSVP is `event_rsvps.checked_in_at` until the magic link confirms it, then the tick moves onto the attendance). Doing it again changes nothing; Undo clears the tick and leaves the ticket or Going! row. Who’s coming shows “N checked in”. The AI app uses `door_list` and `check_in` (names only, nothing is sent). Emails and phones stay in Contacts.
+Business → event → **Check-in** (`?tab=check-in`): Who's coming, with “N checked in” and a link to the door list (`/business/events/[id]/door`), built for a phone: search by name, then one tap. The list is who is actually coming — an RSVP other than “next time” (a signed-out guest keeps the name they typed), Going!, a ticket, and a festival pass when the event is that festival. `attendance.checkIn` writes `attendances.checked_in_at` (a signed-out RSVP is `event_rsvps.checked_in_at` until the magic link confirms it, then the tick moves onto the attendance). Doing it again changes nothing; Undo clears the tick and leaves the ticket or Going! row. The AI app uses `door_list` and `check_in` (names only, nothing is sent). Emails and phones stay in Contacts.
 
 ## Cancelling an event (RAZ-948)
 

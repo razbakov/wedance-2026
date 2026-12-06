@@ -72,8 +72,7 @@ describe('service blueprints', () => {
     const setup = serviceBlueprints.find(b => b.id === 'event-setup')!
     const publish = setup.bp.steps.find(s => s.id === 'publish')!
     expect(publish.note).not.toMatch(/live from the first save/)
-    expect(publish.note).toMatch(/one button/)
-    expect(publish.note).toMatch(/dialog/)
+    expect(publish.note).toMatch(/Published checkbox/)
     expect(setup.bp.steps.find(s => s.id === 'ask-answer')!.note).toMatch(/above the tab bar/)
     expect(setup.bp.steps.find(s => s.id === 'invite-answer')!.note).toMatch(/above the tab bar/)
     expect(setup.bp.steps.find(s => s.id === 'after')!.status).not.toBe('missing')

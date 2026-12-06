@@ -62,9 +62,8 @@ const props = defineProps({
   /** The last save the server refused (RAZ-991): shown in the save bar, its fields' cards opened. */
   saveError: { type: Object as PropType<SaveError | null>, default: null },
   /**
-   * The save bar's Published checkbox. Off for a draft in the stepped editor:
-   * that event publishes from the Publish step (RAZ-1026). On once it's live
-   * (to take it offline) and for synced or archived events, which have no steps.
+   * The save bar's Published checkbox (RAZ-1026). On for the editor: a draft
+   * goes live by ticking it and saving, and a live event uses it to go offline.
    */
   publishedBox: { type: Boolean, default: true },
 })
@@ -203,14 +202,14 @@ function submit() {
   })
   return true
 }
-// The editor's Publish step (RAZ-1026): one click saves what's in the form and makes it live.
+// Tick Published and save in one step (RAZ-1026).
 function publish() {
   form.published = true
   if (submit()) return true
   form.published = false
   return false
 }
-/** A failed save of a draft must not leave it marked for publishing (the checkbox is hidden). */
+/** A refused save must not leave a draft marked for publishing. */
 function revertPublished() {
   form.published = !!props.initial.published
 }
@@ -476,7 +475,7 @@ const hostText = computed(() => props.hosts.find(h => h.username === form.hostUs
     <!--
       Save: one bar that sticks to the bottom of the screen (above the phone
       tab bar) while the form is on screen, so it's never lost on a long event
-      (RAZ-987). Publishing a draft is the Publish step, not this bar (RAZ-1026).
+      (RAZ-987). A draft goes live from the Published checkbox on this bar (RAZ-1026).
       Left padding on small screens clears the "Talk to us" button.
     -->
     <div
