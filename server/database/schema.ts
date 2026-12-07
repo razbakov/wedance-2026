@@ -619,6 +619,29 @@ export const profileClaims = pgTable('profile_claims', {
   index('profile_claims_status_idx').on(t.status),
 ])
 
+// An owner invites someone onto the team (RAZ-1106). `email` is set for a
+// one-time invite; null is a shareable link. Pending email rows are unique
+// per address, and a profile keeps one pending link.
+export const profileTeamInvites = pgTable('profile_team_invites', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  profileId: uuid('profile_id').notNull().references(() => profiles.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull().$type<'email' | 'link'>(),
+  email: text('email'),
+  role: text('role').notNull().default('editor').$type<'owner' | 'editor'>(),
+  title: text('title'),
+  token: text('token').notNull().unique(),
+  invitedBy: uuid('invited_by').references(() => dancers.id, { onDelete: 'set null' }),
+  status: text('status').notNull().default('pending').$type<'pending' | 'accepted' | 'revoked'>(),
+  acceptedBy: uuid('accepted_by').references(() => dancers.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at').defaultNow(),
+  expiresAt: timestamp('expires_at').notNull(),
+  acceptedAt: timestamp('accepted_at'),
+}, (t) => [
+  index('profile_team_invites_profile_idx').on(t.profileId),
+  uniqueIndex('profile_team_invites_pending_email').on(t.profileId, t.email).where(sql`${t.kind} = 'email' AND ${t.status} = 'pending'`),
+  uniqueIndex('profile_team_invites_pending_link').on(t.profileId).where(sql`${t.kind} = 'link' AND ${t.status} = 'pending'`),
+])
+
 // Step 14 (ADR-004): artist ↔ organiser affiliations ("teaches at", "resident
 // DJ at", "member of"). Links an artist profile to an organiser/venue profile.
 export const profileAffiliations = pgTable('profile_affiliations', {
@@ -639,7 +662,7 @@ export const profileAccessLog = pgTable('profile_access_log', {
   profileId: uuid('profile_id').notNull().references(() => profiles.id, { onDelete: 'cascade' }),
   actorId: uuid('actor_id').references(() => dancers.id, { onDelete: 'set null' }),
   subjectId: uuid('subject_id').references(() => dancers.id, { onDelete: 'set null' }),
-  action: text('action').notNull().$type<'created' | 'requested' | 'approved' | 'rejected' | 'role_changed' | 'removed' | 'left' | 'merged' | 'unmerged' | 'renamed'>(),
+  action: text('action').notNull().$type<'created' | 'requested' | 'approved' | 'rejected' | 'role_changed' | 'removed' | 'left' | 'merged' | 'unmerged' | 'renamed' | 'added'>(),
   role: text('role'),
   note: text('note'),
   createdAt: timestamp('created_at').defaultNow(),

@@ -202,6 +202,9 @@ mix the two in one count. Server events also carry `$lib: 'wedance-server'` and 
 | `server_launch_step_completed` | `businessLaunch.setStatus` (a step first ticked done) | `profile`, `profile_type`, `step`, `stage`, `$groups` |
 | `server_launch_name_decided` | `businessLaunch.decideName` (a name chosen — needs evidence that it's free) | `profile`, `profile_type`, `candidates`, `$groups` |
 | `server_member_role_set` | `businessTeam.setRole` (role actually changed) | `profile`, `profile_type`, `from_role`, `role`, `self`, `$groups` |
+| `server_team_member_invited` | `businessTeam.inviteByEmail`, `businessTeam.inviteLink` (RAZ-1106) | `profile`, `profile_type`, `role`, `via` (email / link), `has_account` (email only: that address already has an account), `$groups` |
+| `server_team_member_added` | `businessTeam.addMember` (an owner adds someone who already has an account) | `profile`, `profile_type`, `role`, `via` (account / artist — found through a page they run), `$groups` |
+| `server_team_invite_accepted` | `businessTeam.acceptInvite` (first time this person joins from the link) | `profile`, `profile_type`, `role`, `via` (email / link), `$groups` |
 | `server_mcp_tool_called` | every MCP tool call (`server/mcp/server.ts` `callTool`), signed in or anonymous | `tool`, `result` (ok / error / preview / denied), `error_code`, `client_app` (chatgpt / claude / cursor / … — `server/mcp/caller.ts`; not `app`, which is the project filter), `country` (Vercel geo, ISO-2), `anonymous`, `latency_ms`, `channel: mcp` |
 | `server_meet_matched` | `plan.discoverSwipe` (a deck Yes) / `wave.send` (a festival wave) that meets a Yes back (RAZ-985) | `via` (deck / festival), `emailed` (the other dancer got "said yes too"), `email_skip` (off / no_email / not_shown / already / today / error) |
 | `server_ritual_booked` | `ritual.book` (the night goes on the plan) | `event_id` |

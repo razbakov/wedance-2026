@@ -468,6 +468,19 @@ export const EventCopySchema = v.object({
 
 // ── Business (businessEvents.cancel — RAZ-948) ───────────────────────────────
 
+// ── Team (businessTeam.lookupToAdd / addMember / inviteByEmail, RAZ-1106) ──
+
+const teamRole = v.picklist(['editor', 'owner'], 'Pick a role.')
+
+/**
+ * One field on the team page. An account is added; a full email with no account
+ * is invited. Title is set on the member afterwards. Limits mirror lookupToAdd.
+ */
+export const TeamPersonSchema = v.object({
+  who: v.pipe(v.string(), v.trim(), v.nonEmpty('Enter an email or @handle.'), v.maxLength(200, 'Keep it under 200 characters.')),
+  role: teamRole,
+})
+
 /** Cancel one or several events: an optional short reason, shown on the event and in the email. */
 export const EventCancelSchema = v.object({
   reason: optionalText(280, 'Keep the reason under 280 characters.'),
