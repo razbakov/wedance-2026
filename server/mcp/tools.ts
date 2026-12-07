@@ -1109,6 +1109,62 @@ export const TOOLS: ToolDef[] = [
     run: (t, a) => t.caller.businessTeam.setRole({ username: a.profile, dancerId: a.dancer_id, role: a.role, title: a.title }),
   },
   {
+    name: 'invite_team_member', title: 'Invite someone onto a team', scopes: ['business:publish'], business: true, annotations: OUTWARD, confirm: true,
+    description: 'Email someone a one-time link to join one of my pages’ team as an owner or an editor. They do not have to ask and wait. The link works for 14 days and only for that email address. Sending it again replaces the previous link. Owners only. Preview → confirm.',
+    input: {
+      profile, email: z.string().trim().email().max(200), role: z.enum(['owner', 'editor']).default('editor'),
+      title: z.string().trim().max(60).optional().describe('Shown on the team list, e.g. "Promoter". Not a permission.'),
+      confirm_token: confirmToken,
+    },
+    preview: async (t, a) => {
+      const team: any = await t.caller.businessTeam.team({ username: a.profile })
+      return { page: team.profile.name, email: a.email, role: a.role ?? 'editor', title: a.title ?? null, effect: 'They get an email with a one-time link. They join as that role when they open it, without asking first.' }
+    },
+    run: (t, a) => t.caller.businessTeam.inviteByEmail({ username: a.profile, email: a.email, role: a.role, title: a.title ?? null }),
+  },
+  {
+    name: 'team_invite_link', title: 'Invitation link for a team', scopes: ['business:publish'], business: true, annotations: OUTWARD, confirm: true,
+    description: 'A link the owner can share so people join one of my pages’ team, as an owner or an editor, without asking first. Several people can use it, for 14 days. Calling again with the same role returns the same link; rotate: true replaces it. Owners only. Preview → confirm.',
+    input: {
+      profile, role: z.enum(['owner', 'editor']).default('editor'),
+      title: z.string().trim().max(60).optional(),
+      rotate: z.boolean().optional().describe('Replace the current link. The old one stops working.'),
+      confirm_token: confirmToken,
+    },
+    preview: async (t, a) => {
+      const team: any = await t.caller.businessTeam.team({ username: a.profile })
+      return { page: team.profile.name, role: a.role ?? 'editor', rotate: !!a.rotate, effect: 'Anyone with the link can join as that role until it expires or the owner revokes it on WeDance.' }
+    },
+    run: (t, a) => t.caller.businessTeam.inviteLink({ username: a.profile, role: a.role, title: a.title ?? null, rotate: a.rotate }),
+  },
+  {
+    name: 'add_to_team', title: 'Add someone to a team', scopes: ['business:publish'], business: true, annotations: OUTWARD, confirm: true,
+    description: 'Add someone who already has a WeDance account onto one of my pages’ team, straight away: by their email, their @handle, or the handle of a page they run (an artist, for example). They are emailed. They do not ask to join and nobody has to approve it. No account yet → invite_team_member. Owners only. Preview → confirm.',
+    input: {
+      profile, who: z.string().trim().min(1).max(200).describe('Their email, @handle, or the handle of a page they run.'),
+      role: z.enum(['owner', 'editor']).default('editor'),
+      title: z.string().trim().max(60).optional(),
+      confirm_token: confirmToken,
+    },
+    preview: async (t, a) => {
+      const hit: any = await t.caller.businessTeam.lookupToAdd({ username: a.profile, who: a.who })
+      if (!hit.found) {
+        throw new Error(hit.reason === 'unclaimed'
+          ? `@${hit.page.username} has no account yet. Invite them by email with invite_team_member.`
+          : 'No one on WeDance with that email or @handle. Invite them by email with invite_team_member.')
+      }
+      if (hit.already) throw new Error(`${hit.name} is already on this team.`)
+      const team: any = await t.caller.businessTeam.team({ username: a.profile })
+      return { page: team.profile.name, person: hit.name, handle: hit.username, role: a.role ?? 'editor', effect: 'They are added now and emailed. They do not have to ask to join.' }
+    },
+    run: async (t, a) => {
+      const hit: any = await t.caller.businessTeam.lookupToAdd({ username: a.profile, who: a.who })
+      if (!hit.found) throw new Error('No one on WeDance with that email or @handle.')
+      if (hit.already) throw new Error(`${hit.name} is already on this team.`)
+      return t.caller.businessTeam.addMember({ username: a.profile, dancerId: hit.dancerId, role: a.role, title: a.title ?? null, via: hit.via === 'artist' ? 'artist' : 'account' })
+    },
+  },
+  {
     name: 'my_festivals', title: 'Festivals I organize', scopes: ['business:read'], business: true, annotations: READ,
     description: 'Festivals the dancer organizes on WeDance (for event_insights).',
     input: {},

@@ -468,6 +468,31 @@ export const EventCopySchema = v.object({
 
 // ── Business (businessEvents.cancel — RAZ-948) ───────────────────────────────
 
+// ── Team (businessTeam.inviteByEmail / inviteLink / lookupToAdd / addMember, RAZ-1106) ──
+
+const teamRole = v.picklist(['editor', 'owner'], 'Pick a role.')
+const teamTitle = optionalText(60, 'Keep the title under 60 characters.')
+
+/** Email a one-time invitation. Limits mirror businessTeam.inviteByEmail. */
+export const TeamInviteSchema = v.object({
+  email: email(),
+  role: teamRole,
+  title: teamTitle,
+})
+
+/** Copy a shareable invitation link. Limits mirror businessTeam.inviteLink. */
+export const TeamLinkSchema = v.object({
+  role: teamRole,
+  title: teamTitle,
+})
+
+/** Find someone already on WeDance, then add them. Limits mirror lookupToAdd / addMember. */
+export const TeamAddSchema = v.object({
+  who: v.pipe(v.string(), v.trim(), v.nonEmpty('Enter an email or @handle.'), v.maxLength(200, 'Keep it under 200 characters.')),
+  role: teamRole,
+  title: teamTitle,
+})
+
 /** Cancel one or several events: an optional short reason, shown on the event and in the email. */
 export const EventCancelSchema = v.object({
   reason: optionalText(280, 'Keep the reason under 280 characters.'),

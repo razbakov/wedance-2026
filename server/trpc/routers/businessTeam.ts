@@ -1,11 +1,12 @@
 import { z } from 'zod'
-import { eq, and, desc, inArray, sql } from 'drizzle-orm'
+import { eq, and, desc, gt, inArray, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { TRPCError } from '@trpc/server'
-import { router, protectedProcedure, adminProcedure } from '../trpc'
-import { profiles, profileMembers, profileClaims, profileAccessLog, dancers } from '../../database/schema'
+import { router, publicProcedure, protectedProcedure, adminProcedure } from '../trpc'
+import { profiles, profileMembers, profileClaims, profileTeamInvites, profileAccessLog, dancers } from '../../database/schema'
 import { profileByHandle, membershipOf, requireOwner, keepAnOwner, grant, logAccess, assertProfileGranted } from '../../utils/profileAccess'
-import { sendAccessDecisionEmail, sendInfoRequiredEmail } from '../../utils/email'
+import { sendAccessDecisionEmail, sendInfoRequiredEmail, sendTeamInviteEmail } from '../../utils/email'
+import { inviteBlockReason, inviteEmailMatches, inviteExpiry, newTeamInviteToken, normalizeInviteEmail } from '../../utils/teamInvite'
 import { claimNeedsAdminEmail, notifyAdmins } from '../../utils/adminNotify'
 import { profileGroup, trackServer } from '../../utils/posthog'
 
@@ -21,6 +22,28 @@ import { profileGroup, trackServer } from '../../utils/posthog'
 
 const role = z.enum(['owner', 'editor'])
 const title = z.string().trim().max(60).nullable().optional()
+
+function siteBase() {
+  try { return String(useRuntimeConfig().siteUrl || 'http://localhost:3000').replace(/\/$/, '') }
+  catch { return 'http://localhost:3000' }
+}
+const joinUrl = (token: string) => `${siteBase()}/join/${token}`
+
+const inviteClosed = {
+  revoked: 'This invitation was cancelled.',
+  expired: 'This invitation has expired. Ask for a new one.',
+  used: 'This invitation was already used.',
+} as const
+
+/** Pending join request is settled, because the person is on the team now. */
+async function closeJoinRequest(db: any, profileId: string, dancerId: string, actorId: string) {
+  await db.update(profileClaims)
+    .set({ status: 'approved', decidedAt: new Date(), decidedBy: actorId })
+    .where(and(
+      eq(profileClaims.profileId, profileId), eq(profileClaims.dancerId, dancerId),
+      eq(profileClaims.kind, 'join'), eq(profileClaims.status, 'pending'),
+    ))
+}
 
 // Best-effort: a failed email (or no Nuxt runtime, in tests) never undoes a decision.
 export async function notifyDecision(db: any, requesterId: string, profile: { name: string; username: string }, approved: boolean, r: 'owner' | 'editor') {
@@ -230,5 +253,215 @@ export const businessTeamRouter = router({
         .where(eq(profileAccessLog.profileId, p.id))
         .orderBy(desc(profileAccessLog.createdAt))
         .limit(100)
+    }),
+
+  // Owners: pending email invites and the shareable link. Emails stay off MCP
+  // (this procedure is not in the scope map).
+  pendingInvites: protectedProcedure
+    .input(z.object({ username: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      const p = await requireOwner(ctx, input.username)
+      const rows = await ctx.db.select({
+        id: profileTeamInvites.id, kind: profileTeamInvites.kind, email: profileTeamInvites.email,
+        role: profileTeamInvites.role, title: profileTeamInvites.title, token: profileTeamInvites.token,
+        expiresAt: profileTeamInvites.expiresAt, createdAt: profileTeamInvites.createdAt,
+      }).from(profileTeamInvites)
+        .where(and(
+          eq(profileTeamInvites.profileId, p.id), eq(profileTeamInvites.status, 'pending'),
+          gt(profileTeamInvites.expiresAt, new Date()),
+        ))
+        .orderBy(profileTeamInvites.createdAt)
+      return rows.map(({ token, ...row }: any) => ({ ...row, url: joinUrl(token) }))
+    }),
+
+  // One-time link for an email address. Sending again replaces the previous link.
+  inviteByEmail: protectedProcedure
+    .input(z.object({ username: z.string().min(1), email: z.string().trim().email().max(200), role: role.default('editor'), title }))
+    .mutation(async ({ ctx, input }) => {
+      const p = await requireOwner(ctx, input.username)
+      const email = normalizeInviteEmail(input.email)
+      const [person] = await ctx.db.select({ id: dancers.id, name: dancers.name }).from(dancers)
+        .where(sql`lower(${dancers.email}) = ${email}`).limit(1)
+      if (person && await membershipOf(ctx.db, p.id, person.id)) {
+        throw new TRPCError({ code: 'CONFLICT', message: 'They’re already on this team.' })
+      }
+      await ctx.db.update(profileTeamInvites).set({ status: 'revoked' }).where(and(
+        eq(profileTeamInvites.profileId, p.id), eq(profileTeamInvites.kind, 'email'),
+        eq(profileTeamInvites.status, 'pending'), sql`lower(${profileTeamInvites.email}) = ${email}`,
+      ))
+      const token = newTeamInviteToken()
+      const expiresAt = inviteExpiry()
+      await ctx.db.insert(profileTeamInvites).values({
+        profileId: p.id, kind: 'email', email, role: input.role, title: input.title ?? null,
+        token, invitedBy: ctx.dancerId, expiresAt,
+      })
+      const [me] = await ctx.db.select({ name: dancers.name }).from(dancers).where(eq(dancers.id, ctx.dancerId))
+      try {
+        await sendTeamInviteEmail({
+          to: email, inviterName: me?.name || 'Someone', profileName: p.name, role: input.role, link: joinUrl(token),
+        })
+      } catch (e: any) {
+        console.warn('team invite email not sent:', e?.message)
+      }
+      trackServer(ctx, 'team_member_invited', {
+        profile: p.username, profile_type: p.type, role: input.role, via: 'email', has_account: !!person, ...profileGroup(p.username),
+      })
+      return { emailed: true, hasAccount: !!person, url: joinUrl(token), expiresAt }
+    }),
+
+  // One shareable link per page. Calling again with the same role returns it;
+  // a different role, title, or rotate: true replaces it.
+  inviteLink: protectedProcedure
+    .input(z.object({ username: z.string().min(1), role: role.default('editor'), title, rotate: z.boolean().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const p = await requireOwner(ctx, input.username)
+      const [current] = await ctx.db.select().from(profileTeamInvites).where(and(
+        eq(profileTeamInvites.profileId, p.id), eq(profileTeamInvites.kind, 'link'),
+        eq(profileTeamInvites.status, 'pending'), gt(profileTeamInvites.expiresAt, new Date()),
+      )).limit(1)
+      const same = current && current.role === input.role && (input.title == null || current.title === input.title)
+      if (current && same && !input.rotate) {
+        return { url: joinUrl(current.token), role: current.role as 'owner' | 'editor', expiresAt: current.expiresAt }
+      }
+      if (current) {
+        await ctx.db.update(profileTeamInvites).set({ status: 'revoked' }).where(eq(profileTeamInvites.id, current.id))
+      }
+      const token = newTeamInviteToken()
+      const expiresAt = inviteExpiry()
+      await ctx.db.insert(profileTeamInvites).values({
+        profileId: p.id, kind: 'link', role: input.role, title: input.title ?? null,
+        token, invitedBy: ctx.dancerId, expiresAt,
+      })
+      trackServer(ctx, 'team_member_invited', {
+        profile: p.username, profile_type: p.type, role: input.role, via: 'link', ...profileGroup(p.username),
+      })
+      return { url: joinUrl(token), role: input.role, expiresAt }
+    }),
+
+  revokeInvite: protectedProcedure
+    .input(z.object({ username: z.string().min(1), inviteId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const p = await requireOwner(ctx, input.username)
+      const [row] = await ctx.db.select({ id: profileTeamInvites.id }).from(profileTeamInvites).where(and(
+        eq(profileTeamInvites.id, input.inviteId), eq(profileTeamInvites.profileId, p.id),
+      ))
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Invitation not found.' })
+      await ctx.db.update(profileTeamInvites).set({ status: 'revoked' }).where(eq(profileTeamInvites.id, row.id))
+      return { revoked: true }
+    }),
+
+  // What an invitation link is, before anyone signs in. No email address.
+  previewInvite: publicProcedure
+    .input(z.object({ token: z.string().min(1).max(200) }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db.select({
+        kind: profileTeamInvites.kind, role: profileTeamInvites.role, title: profileTeamInvites.title,
+        status: profileTeamInvites.status, expiresAt: profileTeamInvites.expiresAt,
+        profileName: profiles.name, profileUsername: profiles.username, inviterName: dancers.name,
+      }).from(profileTeamInvites)
+        .innerJoin(profiles, eq(profiles.id, profileTeamInvites.profileId))
+        .leftJoin(dancers, eq(dancers.id, profileTeamInvites.invitedBy))
+        .where(eq(profileTeamInvites.token, input.token)).limit(1)
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'This invitation link doesn’t work.' })
+      const reason = inviteBlockReason(row)
+      return {
+        state: (reason ?? 'open') as 'open' | 'revoked' | 'expired' | 'used',
+        kind: row.kind, role: row.role, title: row.title,
+        profileName: row.profileName, profileUsername: row.profileUsername,
+        inviterName: row.inviterName,
+      }
+    }),
+
+  acceptInvite: protectedProcedure
+    .input(z.object({ token: z.string().min(1).max(200) }))
+    .mutation(async ({ ctx, input }) => {
+      const [row] = await ctx.db.select().from(profileTeamInvites).where(eq(profileTeamInvites.token, input.token))
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'This invitation link doesn’t work.' })
+      const [p] = await ctx.db.select().from(profiles).where(eq(profiles.id, row.profileId))
+      const [me] = await ctx.db.select({ email: dancers.email }).from(dancers).where(eq(dancers.id, ctx.dancerId))
+      const member = await membershipOf(ctx.db, p.id, ctx.dancerId)
+      const reason = inviteBlockReason(row)
+      const matches = inviteEmailMatches(row.email, me?.email ?? '')
+      if (reason === 'used' && matches && member) return { already: true as const, username: p.username, role: member.role }
+      if (reason) throw new TRPCError({ code: 'BAD_REQUEST', message: inviteClosed[reason] })
+      if (!matches) throw new TRPCError({ code: 'FORBIDDEN', message: 'This invite was sent to a different email. Sign in with that address.' })
+      if (member) {
+        if (row.kind === 'email') {
+          await ctx.db.update(profileTeamInvites).set({ status: 'accepted', acceptedAt: new Date(), acceptedBy: ctx.dancerId }).where(eq(profileTeamInvites.id, row.id))
+        }
+        return { already: true as const, username: p.username, role: member.role }
+      }
+      await grant(ctx.db, p.id, ctx.dancerId, row.role, { title: row.title, by: row.invitedBy })
+      if (row.kind === 'email') {
+        await ctx.db.update(profileTeamInvites).set({ status: 'accepted', acceptedAt: new Date(), acceptedBy: ctx.dancerId }).where(eq(profileTeamInvites.id, row.id))
+      }
+      await closeJoinRequest(ctx.db, p.id, ctx.dancerId, ctx.dancerId)
+      await logAccess(ctx.db, { profileId: p.id, actorId: ctx.dancerId, subjectId: ctx.dancerId, action: 'approved', role: row.role, note: row.kind === 'email' ? 'invite' : 'link' })
+      trackServer(ctx, 'team_invite_accepted', {
+        profile: p.username, profile_type: p.type, role: row.role, via: row.kind, ...profileGroup(p.username),
+      })
+      return { already: false as const, username: p.username, role: row.role }
+    }),
+
+  // Someone already on WeDance: an account (email or @handle) or the person
+  // who runs a page, including an artist. Never returns an email address.
+  lookupToAdd: protectedProcedure
+    .input(z.object({ username: z.string().min(1), who: z.string().trim().min(1).max(200) }))
+    .query(async ({ ctx, input }) => {
+      const page = await requireOwner(ctx, input.username)
+      const who = input.who.trim()
+      const handle = who.replace(/^@/, '').toLowerCase()
+      const looksLikeEmail = who.includes('@') && who.includes('.')
+      const shape = async (dancerId: string, name: string, username: string | null, photo: string | null, via: 'account' | 'artist', theirPage: { username: string; name: string; type: string } | null) => {
+        const member = await membershipOf(ctx.db, page.id, dancerId)
+        return { found: true as const, dancerId, name, username, photo, already: !!member, via, page: theirPage }
+      }
+      if (looksLikeEmail) {
+        const email = normalizeInviteEmail(who)
+        const [d] = await ctx.db.select({ id: dancers.id, name: dancers.name, username: dancers.username, photo: dancers.photo }).from(dancers)
+          .where(sql`lower(${dancers.email}) = ${email}`).limit(1)
+        if (!d) return { found: false as const, reason: 'unknown' as const }
+        return shape(d.id, d.name, d.username, d.photo, 'account', null)
+      }
+      const [dancer] = await ctx.db.select({ id: dancers.id, name: dancers.name, username: dancers.username, photo: dancers.photo }).from(dancers)
+        .where(sql`lower(${dancers.username}) = ${handle} or ${dancers.oldUsernames} ? ${handle}`).limit(1)
+      if (dancer) return shape(dancer.id, dancer.name, dancer.username, dancer.photo, 'account', null)
+      const [their] = await ctx.db.select({ id: profiles.id, username: profiles.username, name: profiles.name, type: profiles.type }).from(profiles)
+        .where(sql`lower(${profiles.username}) = ${handle}`).limit(1)
+      if (!their) return { found: false as const, reason: 'unknown' as const }
+      const [runner] = await ctx.db.select({ dancerId: profileMembers.dancerId, name: dancers.name, username: dancers.username, photo: dancers.photo })
+        .from(profileMembers).innerJoin(dancers, eq(dancers.id, profileMembers.dancerId))
+        .where(eq(profileMembers.profileId, their.id))
+        .orderBy(sql`case when ${profileMembers.role} = 'owner' then 0 else 1 end`, profileMembers.createdAt)
+        .limit(1)
+      if (!runner) return { found: false as const, reason: 'unclaimed' as const, page: { username: their.username, name: their.name } }
+      return shape(runner.dancerId, runner.name, runner.username, runner.photo, their.type === 'artist' ? 'artist' : 'account', { username: their.username, name: their.name, type: their.type })
+    }),
+
+  // Put someone who already has an account on the team. They are emailed; they don't ask first.
+  addMember: protectedProcedure
+    .input(z.object({
+      username: z.string().min(1), dancerId: z.string().uuid(), role: role.default('editor'), title,
+      via: z.enum(['account', 'artist']).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const p = await requireOwner(ctx, input.username)
+      const [d] = await ctx.db.select({ id: dancers.id, name: dancers.name, email: dancers.email }).from(dancers).where(eq(dancers.id, input.dancerId))
+      if (!d) throw new TRPCError({ code: 'NOT_FOUND', message: 'No one on WeDance with that account.' })
+      if (await membershipOf(ctx.db, p.id, d.id)) throw new TRPCError({ code: 'CONFLICT', message: 'They’re already on this team.' })
+      await grant(ctx.db, p.id, d.id, input.role, { title: input.title ?? null, by: ctx.dancerId })
+      await closeJoinRequest(ctx.db, p.id, d.id, ctx.dancerId)
+      if (d.email) {
+        await ctx.db.update(profileTeamInvites).set({ status: 'revoked' }).where(and(
+          eq(profileTeamInvites.profileId, p.id), eq(profileTeamInvites.kind, 'email'),
+          eq(profileTeamInvites.status, 'pending'), sql`lower(${profileTeamInvites.email}) = ${normalizeInviteEmail(d.email)}`,
+        ))
+      }
+      await logAccess(ctx.db, { profileId: p.id, actorId: ctx.dancerId, subjectId: d.id, action: 'added', role: input.role })
+      await notifyDecision(ctx.db, d.id, p, true, input.role)
+      trackServer(ctx, 'team_member_added', {
+        profile: p.username, profile_type: p.type, role: input.role, via: input.via ?? 'account', ...profileGroup(p.username),
+      })
+      return { name: d.name, role: input.role }
     }),
 })

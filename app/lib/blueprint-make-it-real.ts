@@ -9,13 +9,14 @@
  * (profile_owner_suggestions), artistInvites.claim / confirmEmail
  * (/confirm/<token>), business.merge (findLikelyDuplicates), the v3 / Instagram
  * fill rules (grant() sets profiles.claimed), rsvp.people / EventWhosComing,
- * /dance-card. Re-read against the code on 2026-12-03 (RAZ-1104): a new claim
- * or reclaim emails every WeDance admin. Not run end to end with a test
- * owner yet. Shown at /docs/blueprints/make-it-real.
+ * /dance-card. Re-read against the code on 2026-12-07 (RAZ-1106): an owner
+ * can email a one-time team link, share a link, or add someone who already
+ * has an account. Not run end to end with a test owner yet. Shown at
+ * /docs/blueprints/make-it-real.
  */
 import type { Blueprint, BpGap, BpLaneDef, BpPhaseDef, BpStep } from './blueprint'
 
-export const REAL_BLUEPRINT_UPDATED = '2026-12-03'
+export const REAL_BLUEPRINT_UPDATED = '2026-12-07'
 
 export type RealLane = 'owner' | 'system' | 'dancer'
 export type RealPhase = 'appears' | 'find' | 'ask' | 'review' | 'run' | 'dupes' | 'faces' | 'trust'
@@ -60,7 +61,9 @@ export const realSteps: BpStep<RealLane, RealPhase>[] = [
   { id: 'claim', phase: 'ask', lane: 'owner', name: 'Ask to claim', status: 'live', marks: [], route: '/business/claim', code: 'businessTeam.requestAccess (kind claim) · business.requestClaim',
     note: 'Signed in only. “How can we confirm it’s you?” plus an evidence type (domain email, Instagram DM, website…) and a link. One request per person per page; a rejected one can be sent again.' },
   { id: 'join', phase: 'ask', lane: 'owner', name: 'Ask to join the team', status: 'live', marks: ['wait'], route: '/business/claim', code: 'businessTeam.requestAccess (kind join) → decideJoin',
-    note: 'When someone runs it already, the request goes to its owners, who see it only under “Needs you” on Business home. No email; nothing reminds them.' },
+    note: 'When someone runs it already, the request goes to its owners, who see it only under “Needs you” on Business home. No email; nothing reminds them. An owner can skip this wait and add or invite them (invite-team).' },
+  { id: 'invite-team', phase: 'ask', lane: 'owner', name: 'Invite onto the team', status: 'live', marks: [], route: '/business/network/[handle]/team', code: 'businessTeam.inviteByEmail · inviteLink · addMember · /join/[token]', refs: ['RAZ-1106'],
+    note: 'An owner emails a one-time link (14 days, that address only), copies a link several people can use, or adds someone who already has an account — by email, @handle, or the artist page they run. They join as the role the owner picked and get an email. Asking to join is still there for people who find the page themselves.' },
   { id: 'invite-claim', phase: 'ask', lane: 'owner', name: 'Take it over from the link', status: 'live', marks: [], route: '/confirm/[token]', code: 'artistInvites.claim · confirmEmail',
     note: 'After answering, create an account (or press “That’s me” in the answer email) and, while nobody runs the page, it is theirs at once — no review. Whoever holds the link becomes owner.' },
 
