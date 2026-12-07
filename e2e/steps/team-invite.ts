@@ -28,6 +28,7 @@ const store = {
   ownerName: 'Team Owner',
   artistName: 'Team Artist',
   page: '',
+  pageName: '',
   artistPage: '',
   guestEmail: '',
   guestName: 'Team Guest',
@@ -64,6 +65,7 @@ Given('an organiser and an artist each run a page', async () => {
   const stamp = `${Date.now()}`
   store.ownerEmail = `team-owner-${stamp}@test.wedance.vip`
   store.page = `team-org-${stamp}`
+  store.pageName = `Team Org ${stamp}`
   store.artistPage = `team-art-${stamp}`
   store.guestEmail = `team-guest-${stamp}@test.wedance.vip`
   const artistEmail = `team-artist-${stamp}@test.wedance.vip`
@@ -75,7 +77,7 @@ Given('an organiser and an artist each run a page', async () => {
     await client.query(
       `INSERT INTO profiles (username, type, name, city, status) VALUES ($1, 'organizer', $2, 'Munich', 'visible')
        ON CONFLICT (username) DO NOTHING`,
-      [store.page, `Team Org ${stamp}`],
+      [store.page, store.pageName],
     )
     await client.query(
       `INSERT INTO profiles (username, type, name, city, status) VALUES ($1, 'artist', $2, 'Munich', 'visible')
@@ -118,13 +120,17 @@ When('I sign in as that organiser', async ({ page }) => {
 When("I open that page's team", async ({ page }) => {
   await page.goto(`/business/network/${store.page}/team`)
   await expect(page.getByRole('heading', { name: 'Team', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Send invite' })).toBeVisible()
+  await expect(page.getByLabel('Email or @handle')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Copy link' })).toBeVisible()
+  const header = page.locator('header').filter({ has: page.getByRole('heading', { name: 'Team', exact: true }) })
+  await expect(header.getByText(store.pageName, { exact: true })).toHaveCount(1)
 })
 
 When('I send a team invite by email', async ({ page }) => {
-  await page.locator('#invite-email').fill(store.guestEmail)
-  await page.locator('#invite-title').fill('Door')
-  await page.getByRole('button', { name: 'Send invite' }).click()
+  await page.getByLabel('Email or @handle').fill(store.guestEmail)
+  const send = page.getByRole('button', { name: 'Send invite' })
+  await expect(send).toBeEnabled()
+  await send.click()
 })
 
 Then('the pending invite is listed', async ({ page }) => {
@@ -133,15 +139,46 @@ Then('the pending invite is listed', async ({ page }) => {
 })
 
 When('I add the artist to the team', async ({ page }) => {
-  await page.locator('#add-who').fill(store.artistPage)
-  await page.getByRole('button', { name: 'Find' }).click()
-  await expect(page.getByRole('button', { name: 'Add to team' })).toBeVisible()
-  await page.getByRole('button', { name: 'Add to team' }).click()
+  const who = page.getByLabel('Email or @handle')
+  await who.fill(store.artistPage)
+  const add = page.getByRole('button', { name: 'Add to team' })
+  await expect(add).toBeEnabled()
+  await add.click()
 })
 
 Then('the artist is on the team', async ({ page }) => {
   await expect(page.getByText(`${store.artistName} is on the team`)).toBeVisible()
   await expect(page.locator('section').filter({ has: page.getByRole('heading', { name: 'Members', exact: true }) }).getByText(store.artistName)).toBeVisible()
+})
+
+function artistRow(page: import('@playwright/test').Page) {
+  return page.locator('section').filter({ has: page.getByRole('heading', { name: 'Members', exact: true }) }).locator('.rounded-2xl').filter({ hasText: store.artistName })
+}
+
+When("I set the artist's title", async ({ page }) => {
+  const title = artistRow(page).getByLabel('Title')
+  await title.fill('Promoter')
+  await title.blur()
+  await expect(title).toHaveValue('Promoter')
+})
+
+When('I copy the invitation link', async ({ page }) => {
+  await page.getByRole('button', { name: 'Copy link' }).click()
+})
+
+Then('the invitation link is shown', async ({ page }) => {
+  await expect(page.getByRole('button', { name: 'Cancel link' })).toBeVisible()
+  await expect(page.getByText(/Editor · until /)).toBeVisible()
+  await expect(page.locator('a[href*="/join/"]')).toBeVisible()
+})
+
+When('I cancel the invitation link', async ({ page }) => {
+  await page.getByRole('button', { name: 'Cancel link' }).click()
+})
+
+Then('the invitation link is gone', async ({ page }) => {
+  await expect(page.getByText('Invitation link cancelled.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cancel link' })).toHaveCount(0)
 })
 
 When('the invited person joins from the email link', async ({ page }) => {

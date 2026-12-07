@@ -21,6 +21,12 @@ export function newTeamInviteToken() {
   return randomBytes(24).toString('base64url')
 }
 
+/** A link can be forwarded. Owner access is only for a named person. */
+export function inviteLinkRoleError(role: 'owner' | 'editor') {
+  if (role === 'owner') return 'A shared link can only grant editor access.'
+  return null
+}
+
 export function inviteBlockReason(
   row: { kind: 'email' | 'link'; status: 'pending' | 'accepted' | 'revoked'; expiresAt: Date | string },
   now = new Date(),
