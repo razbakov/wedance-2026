@@ -1,36 +1,16 @@
 import { describe, it, expect } from 'vitest'
-import { visibleTools, TOOL_BY_NAME } from './tools'
+import { TOOLS } from './tools'
 import { PROCEDURE_SCOPES, checkProcedureScope } from '../trpc/scopes'
 import { isLinkCode, linkUrl, newLinkCode, qrUrls } from '../utils/trackedLinks'
 import { eventLanguage, kitHashtags } from '../utils/promoKit'
 import { attendeesCsv } from '../trpc/routers/businessEvents'
 import { appRouter } from '../trpc'
 
-const names = (scopes: string[], pages: string[] = []) => visibleTools({ scopes, grantedProfileIds: pages, isAdmin: false }).map(t => t.name)
-
-describe('phase 2 tools in the dynamic list', () => {
-  it('dancers: apply_to_gig needs social:write, my_gig_applications me:read; no business tools', () => {
-    expect(names(['social:write'])).toContain('apply_to_gig')
-    expect(names(['me:read'])).toContain('my_gig_applications')
-    const dancer = names(['me:read', 'plan:write', 'social:write'])
-    for (const t of ['my_link', 'promo_kit', 'attendees', 'recurring_series']) expect(dancer).not.toContain(t)
-  })
-  it('promoter reads: link, results, dashboard, kit, attendees; not the writes', () => {
-    const read = names(['business:read'], ['p1'])
-    expect(read).toEqual(expect.arrayContaining(['my_link', 'my_results', 'promoter_dashboard', 'event_link_results', 'promo_kit', 'attendees', 'door_list', 'gig_applications', 'giveaway_proposals']))
-    expect(read).not.toContain('check_in')
-    for (const t of ['recurring_series', 'propose_giveaway', 'publish_series', 'decide_gig_application', 'decide_giveaway_proposal']) expect(read).not.toContain(t)
-  })
-  it('business:write adds recurring_series and propose_giveaway; publish adds the decisions', () => {
-    const write = names(['business:write'], ['p1'])
-    expect(write).toEqual(expect.arrayContaining(['recurring_series', 'propose_giveaway', 'check_in']))
-    expect(TOOL_BY_NAME.get('check_in')!.confirm).toBeUndefined()
-    expect(write).not.toContain('publish_series')
-    expect(names(['business:publish'], ['p1'])).toEqual(expect.arrayContaining(['publish_series', 'decide_gig_application', 'decide_giveaway_proposal']))
-  })
-  it('two-step where it goes public or reaches someone', () => {
-    for (const t of ['publish_series', 'decide_gig_application', 'decide_giveaway_proposal']) expect(TOOL_BY_NAME.get(t)!.confirm, t).toBe(true)
-    expect(typeof TOOL_BY_NAME.get('recurring_series')!.confirm).toBe('function')
+describe('phase 2 stays on the website', () => {
+  const gone = ['apply_to_gig', 'my_gig_applications', 'my_link', 'promo_kit', 'attendees', 'door_list', 'check_in', 'recurring_series', 'publish_series', 'propose_giveaway', 'decide_gig_application', 'decide_giveaway_proposal', 'post_gig_offer', 'gig_applications', 'giveaway_proposals', 'promoter_dashboard', 'my_results', 'event_link_results']
+  it('none of those tools are in the catalogue', () => {
+    const names = new Set(TOOLS.map(t => t.name))
+    for (const t of gone) expect(names.has(t), t).toBe(false)
   })
 })
 

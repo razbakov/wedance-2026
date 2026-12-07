@@ -70,7 +70,7 @@ export function sessionCard(account: SessionAccount, opts: { canEditSite: boolea
     ? 'A website is sections on that page (texts, images, look), edited with get_my_site and update_my_site. It is not a codebase, a template, or a GitHub project.'
     : 'A website is sections on that page (texts, images, look). It is not a codebase, a template, or a GitHub project. This connection cannot edit it. Send them to the page editor on WeDance.'
   return [
-    `Signed in as ${who}. This is the account; do not look them up with get_profile.`,
+    `Signed in as ${who}. This is the account; do not look them up with find_pages.`,
     pages,
     website,
     how,
