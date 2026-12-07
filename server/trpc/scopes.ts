@@ -101,6 +101,8 @@ export const PROCEDURE_SCOPES: Record<string, Scope | null> = {
   'businessTeam.team': 'business:read',
   // Who an owner is about to add. Returns a name and handle, never an email.
   'businessTeam.lookupToAdd': 'business:read',
+  // The same lookup, as a short list while they type. Still never an email.
+  'businessTeam.suggestToAdd': 'business:read',
   'festivalInsights.myFestivals': 'business:read',
   'festivalInsights.styleLevelMix': 'business:read',
   'artistInvites.get': 'business:read',

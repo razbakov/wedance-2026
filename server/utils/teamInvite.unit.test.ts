@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inviteBlockReason, inviteEmailMatches, inviteExpiry, normalizeInviteEmail, TEAM_INVITE_DAYS } from './teamInvite'
+import { inviteBlockReason, inviteEmailMatches, inviteExpiry, inviteLinkRoleError, normalizeInviteEmail, TEAM_INVITE_DAYS } from './teamInvite'
 
 describe('team invite rules', () => {
   it('compares emails ignoring case and surrounding space', () => {
@@ -23,5 +23,10 @@ describe('team invite rules', () => {
     // A link can be used by many people until it is revoked or expires.
     expect(inviteBlockReason({ kind: 'link', status: 'pending', expiresAt }, now)).toBeNull()
     expect(inviteBlockReason({ kind: 'link', status: 'accepted', expiresAt }, now)).toBeNull()
+  })
+
+  it('a shared link can only grant editor access', () => {
+    expect(inviteLinkRoleError('owner')).toMatch(/editor/)
+    expect(inviteLinkRoleError('editor')).toBeNull()
   })
 })

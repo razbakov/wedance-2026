@@ -1,12 +1,13 @@
 import { z } from 'zod'
-import { eq, and, desc, gt, inArray, sql } from 'drizzle-orm'
+import { eq, and, desc, gt, ilike, inArray, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { TRPCError } from '@trpc/server'
 import { router, publicProcedure, protectedProcedure, adminProcedure } from '../trpc'
 import { profiles, profileMembers, profileClaims, profileTeamInvites, profileAccessLog, dancers } from '../../database/schema'
 import { profileByHandle, membershipOf, requireOwner, keepAnOwner, grant, logAccess, assertProfileGranted } from '../../utils/profileAccess'
 import { sendAccessDecisionEmail, sendInfoRequiredEmail, sendTeamInviteEmail } from '../../utils/email'
-import { inviteBlockReason, inviteEmailMatches, inviteExpiry, newTeamInviteToken, normalizeInviteEmail } from '../../utils/teamInvite'
+import { inviteBlockReason, inviteEmailMatches, inviteExpiry, inviteLinkRoleError, newTeamInviteToken, normalizeInviteEmail } from '../../utils/teamInvite'
+import { isTeamEmail } from '../../../shared/utils/teamAdd'
 import { claimNeedsAdminEmail, notifyAdmins } from '../../utils/adminNotify'
 import { profileGroup, trackServer } from '../../utils/posthog'
 
@@ -314,6 +315,8 @@ export const businessTeamRouter = router({
   inviteLink: protectedProcedure
     .input(z.object({ username: z.string().min(1), role: role.default('editor'), title, rotate: z.boolean().optional() }))
     .mutation(async ({ ctx, input }) => {
+      const roleError = inviteLinkRoleError(input.role)
+      if (roleError) throw new TRPCError({ code: 'BAD_REQUEST', message: roleError })
       const p = await requireOwner(ctx, input.username)
       const [current] = await ctx.db.select().from(profileTeamInvites).where(and(
         eq(profileTeamInvites.profileId, p.id), eq(profileTeamInvites.kind, 'link'),
@@ -436,6 +439,77 @@ export const businessTeamRouter = router({
         .limit(1)
       if (!runner) return { found: false as const, reason: 'unclaimed' as const, page: { username: their.username, name: their.name } }
       return shape(runner.dancerId, runner.name, runner.username, runner.photo, their.type === 'artist' ? 'artist' : 'account', { username: their.username, name: their.name, type: their.type })
+    }),
+
+  // Matches as an owner types an email or @handle. A partial email matches nothing:
+  // addresses are compared only when the whole address is typed, and never returned.
+  suggestToAdd: protectedProcedure
+    .input(z.object({ username: z.string().min(1), q: z.string().trim().min(1).max(200) }))
+    .query(async ({ ctx, input }) => {
+      const page = await requireOwner(ctx, input.username)
+      const raw = input.q.trim()
+      const stem = raw.replace(/^@+/, '')
+      const email = isTeamEmail(raw) ? normalizeInviteEmail(raw) : null
+      if (stem.length < 2 && !email) return { suggestions: [] as const }
+      const escaped = stem.replace(/[\\%_]/g, ch => `\\${ch}`)
+      const prefix = `${escaped}%`
+      const word = `% ${escaped}%`
+      const people = await ctx.db.select({
+        id: dancers.id, name: dancers.name, username: dancers.username, photo: dancers.photo,
+      }).from(dancers).where(or(
+        ...(stem.length >= 2 ? [ilike(dancers.username, prefix), ilike(dancers.name, prefix), ilike(dancers.name, word)] : []),
+        ...(email ? [sql`lower(${dancers.email}) = ${email}`] : []),
+      )).limit(8)
+      const pages = stem.length < 2 ? [] : await ctx.db.select({
+        id: profiles.id, username: profiles.username, name: profiles.name, type: profiles.type,
+        dancerId: dancers.id, dancerName: dancers.name, dancerUsername: dancers.username, photo: dancers.photo,
+      }).from(profiles)
+        .leftJoin(profileMembers, eq(profileMembers.profileId, profiles.id))
+        .leftJoin(dancers, eq(dancers.id, profileMembers.dancerId))
+        .where(or(ilike(profiles.username, prefix), ilike(profiles.name, prefix), ilike(profiles.name, word)))
+        .orderBy(profiles.username, sql`case when ${profileMembers.role} = 'owner' then 0 else 1 end`, profileMembers.createdAt)
+        .limit(24)
+
+      type PageHit = { username: string; name: string; type: string }
+      type Suggestion =
+        | { found: true; dancerId: string; name: string; username: string | null; photo: string | null; via: 'account' | 'artist'; already: boolean; page: PageHit | null }
+        | { found: false; reason: 'unclaimed'; page: { username: string; name: string } }
+      const suggestions: Suggestion[] = []
+      const seen = new Set<string>()
+      for (const d of people) {
+        if (seen.has(d.id)) continue
+        seen.add(d.id)
+        suggestions.push({ found: true, dancerId: d.id, name: d.name, username: d.username, photo: d.photo, via: 'account', already: false, page: null })
+      }
+      const pageSeen = new Set<string>()
+      for (const row of pages) {
+        if (pageSeen.has(row.id)) continue
+        pageSeen.add(row.id)
+        if (!row.dancerId || !row.dancerName) {
+          suggestions.push({ found: false, reason: 'unclaimed', page: { username: row.username, name: row.name } })
+          continue
+        }
+        const pageHit: PageHit = { username: row.username, name: row.name, type: row.type }
+        const existing = suggestions.find(s => s.found && s.dancerId === row.dancerId)
+        if (existing && existing.found) {
+          if (!existing.page) existing.page = pageHit
+          if (row.type === 'artist') existing.via = 'artist'
+          continue
+        }
+        seen.add(row.dancerId)
+        suggestions.push({
+          found: true, dancerId: row.dancerId, name: row.dancerName, username: row.dancerUsername, photo: row.photo,
+          via: row.type === 'artist' ? 'artist' : 'account', already: false, page: pageHit,
+        })
+      }
+      const ids = suggestions.flatMap(s => s.found ? [s.dancerId] : [])
+      if (ids.length) {
+        const members = await ctx.db.select({ dancerId: profileMembers.dancerId }).from(profileMembers)
+          .where(and(eq(profileMembers.profileId, page.id), inArray(profileMembers.dancerId, ids)))
+        const onTeam = new Set(members.map((m: { dancerId: string }) => m.dancerId))
+        for (const s of suggestions) if (s.found) s.already = onTeam.has(s.dancerId)
+      }
+      return { suggestions: suggestions.slice(0, 8) }
     }),
 
   // Put someone who already has an account on the team. They are emailed; they don't ask first.

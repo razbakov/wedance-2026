@@ -414,4 +414,41 @@ describe.skipIf(!DATABASE_URL)('businessTeam router', () => {
     expect(await as(ids.javier).businessTeam.lookupToAdd({ username, who: 'nobody-here-at-all' })).toEqual({ found: false, reason: 'unknown' })
     await expect(as(ids.alex).businessTeam.lookupToAdd({ username, who: `${tag}-alex@test.local` })).rejects.toThrow('Only owners')
   })
+
+  it('a shared link cannot grant owner access', async () => {
+    const { username } = await as(ids.javier).business.create({ type: 'organizer', name: `${tag} Editor Link` })
+    handles.push(username)
+    await expect(as(ids.javier).businessTeam.inviteLink({ username, role: 'owner' })).rejects.toThrow(/editor/)
+    const link = await as(ids.javier).businessTeam.inviteLink({ username, role: 'editor' })
+    expect(link.role).toBe('editor')
+  })
+
+  it('suggestions match a name or @handle as you type, and an email only when it is complete', async () => {
+    await db.update(schema.dancers).set({ username: `${tag}-sugg`, name: 'Sugg Artist' }).where(eq(schema.dancers.id, ids.alex))
+    const { username } = await as(ids.javier).business.create({ type: 'organizer', name: `${tag} Suggest Org` })
+    handles.push(username)
+    const artist = await as(ids.realOwner).business.create({ type: 'artist', name: `${tag} Suggest Artist` })
+    handles.push(artist.username)
+
+    const byHandle = await as(ids.javier).businessTeam.suggestToAdd({ username, q: `${tag}-sug` })
+    expect(byHandle.suggestions.some((s: any) => s.dancerId === ids.alex)).toBe(true)
+    expect(byHandle.suggestions.find((s: any) => s.dancerId === ids.alex)).not.toHaveProperty('email')
+
+    const byName = await as(ids.javier).businessTeam.suggestToAdd({ username, q: 'Sugg' })
+    expect(byName.suggestions.some((s: any) => s.dancerId === ids.alex || s.page?.username === artist.username)).toBe(true)
+
+    const byPage = await as(ids.javier).businessTeam.suggestToAdd({ username, q: artist.username })
+    expect(byPage.suggestions.some((s: any) => s.page?.username === artist.username && s.dancerId === ids.realOwner)).toBe(true)
+
+    const partialEmail = `${tag}-alex@`
+    const byPartial = await as(ids.javier).businessTeam.suggestToAdd({ username, q: partialEmail })
+    expect(byPartial.suggestions.some((s: any) => s.dancerId === ids.alex)).toBe(false)
+    expect(JSON.stringify(byPartial)).not.toContain('@test.local')
+
+    const byEmail = await as(ids.javier).businessTeam.suggestToAdd({ username, q: ` ${tag}-Alex@test.local ` })
+    expect(byEmail.suggestions).toEqual([expect.objectContaining({ dancerId: ids.alex, already: false })])
+    expect(JSON.stringify(byEmail)).not.toMatch(/@test\.local/i)
+
+    await expect(as(ids.alex).businessTeam.suggestToAdd({ username, q: 'Sugg' })).rejects.toThrow('Only owners')
+  })
 })

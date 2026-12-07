@@ -1124,18 +1124,17 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'team_invite_link', title: 'Invitation link for a team', scopes: ['business:publish'], business: true, annotations: OUTWARD, confirm: true,
-    description: 'A link the owner can share so people join one of my pages’ team, as an owner or an editor, without asking first. Several people can use it, for 14 days. Calling again with the same role returns the same link; rotate: true replaces it. Owners only. Preview → confirm.',
+    description: 'A link the owner can share so people join one of my pages’ team as an editor. Several people can use it, for 14 days. It cannot grant owner access. Calling again returns the same link; rotate: true replaces it. Owners only. Preview → confirm.',
     input: {
-      profile, role: z.enum(['owner', 'editor']).default('editor'),
-      title: z.string().trim().max(60).optional(),
+      profile,
       rotate: z.boolean().optional().describe('Replace the current link. The old one stops working.'),
       confirm_token: confirmToken,
     },
     preview: async (t, a) => {
       const team: any = await t.caller.businessTeam.team({ username: a.profile })
-      return { page: team.profile.name, role: a.role ?? 'editor', rotate: !!a.rotate, effect: 'Anyone with the link can join as that role until it expires or the owner revokes it on WeDance.' }
+      return { page: team.profile.name, role: 'editor', rotate: !!a.rotate, effect: 'Anyone with the link can join as an editor until it expires or the owner cancels it on WeDance.' }
     },
-    run: (t, a) => t.caller.businessTeam.inviteLink({ username: a.profile, role: a.role, title: a.title ?? null, rotate: a.rotate }),
+    run: (t, a) => t.caller.businessTeam.inviteLink({ username: a.profile, role: 'editor', rotate: a.rotate }),
   },
   {
     name: 'add_to_team', title: 'Add someone to a team', scopes: ['business:publish'], business: true, annotations: OUTWARD, confirm: true,
