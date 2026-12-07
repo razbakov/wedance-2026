@@ -80,7 +80,7 @@ export async function requireListedEditor(ctx: Ctx, username: string) {
     throw new TRPCError({
       code: 'FORBIDDEN',
       message: mine
-        ? `You run @${p.username}: edit it as its owner (update_business_profile, or /business/network/${p.username} on WeDance).`
+        ? `You run @${p.username}: edit it as its owner at /business/network/${p.username} on WeDance.`
         : `@${p.username} is claimed: the owner edits this page. You can suggest changes from your event's line-up.`,
     })
   }

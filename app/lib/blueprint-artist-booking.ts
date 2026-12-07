@@ -5,14 +5,14 @@
  * aren't drawn: they book artists the same way organisers do. Hand-maintained
  * from the code (procedures named in `code`): /@handle/book (inquiries.*,
  * RAZ-964, a yes stays on WeDance — RAZ-1089), line-up invites (artistInvites.*), /gigs (gigs.*), /artists,
- * /@handle, the MCP tools (invite_artist, respond_invite, find_lineup, book_inquiry), the
+ * /@handle, the MCP tools (find_pages, create_my_page), the
  * Instagram import (#452) and claiming a page. Re-read against the code on
  * 2026-11-25 (RAZ-1072, RAZ-1084, RAZ-1089). Not run end to end yet. Shown at
  * /docs/blueprints/artist-booking.
  */
 import type { Blueprint, BpGap, BpLaneDef, BpPhaseDef, BpStep } from './blueprint'
 
-export const ARTIST_BLUEPRINT_UPDATED = '2026-11-25'
+export const ARTIST_BLUEPRINT_UPDATED = '2026-12-07'
 
 export type ArtistLane = 'artist' | 'system' | 'organizer'
 export type ArtistPhase = 'listed' | 'found' | 'asked' | 'answer' | 'lineup' | 'night' | 'after'
@@ -47,31 +47,31 @@ export const artistSteps: BpStep<ArtistLane, ArtistPhase>[] = [
     note: 'Every visible artist page, filtered by name, dance style, event type (wedding, birthday, corporate) and service area. A city includes artists based there and artists who list it as a place they travel to; the city artists page filters that list by style and event type. It shows no fee, no availability and no past line-ups, and nothing says whether the artist runs the page and will see a request.' },
   { id: 'profile', phase: 'found', lane: 'organizer', name: 'Look at /@handle', status: 'live', marks: [], route: '/@[handle]', code: 'entity.getByHandle · shared/types/artistOffer.ts · ReviewsSection', refs: ['RAZ-1084'],
     note: 'Bio, photos, videos and socials, and for an artist the private events they play and the cities they travel to when those are set, a song list for playlist inspiration, the services they offer (live show, animation, DJ set, wedding set, party set) and a pricing note in their own words — nothing is shown, and no price is invented, when they left that part blank. Upcoming events they are in the line-up of, reviews, and a Book button that opens /@handle/book.' },
-  { id: 'assistant', phase: 'found', lane: 'system', name: 'Found through an AI app', status: 'live', marks: [], code: 'MCP find_lineup → businessEvents.searchProfiles · list_artists',
+  { id: 'assistant', phase: 'found', lane: 'system', name: 'Found through an AI app', status: 'live', marks: [], code: 'MCP find_pages → entity.cityDirectory · businessEvents.searchProfiles',
     note: 'An organiser’s assistant searches pages by name or handle for a line-up, or lists a city’s artists, optionally by dance style and event type (wedding, birthday, corporate). The city includes artists who travel there. If nothing is found, add_profile_from_instagram makes the page.' },
   { id: 'offer', phase: 'found', lane: 'artist', name: 'Post an offer on /gigs', status: 'partial', marks: ['manual'], route: '/gigs', code: 'gigs.create (kind offer)',
     note: 'An artist can post what they offer (DJ sets, workshops, shows). An organiser answers it by email only, through a mailto: link. WeDance keeps no record, so the artist never sees who replied.' },
 
   // Asked or invited — three doors that don't lead to each other
-  { id: 'inquiry', phase: 'asked', lane: 'organizer', name: 'Send a booking request', status: 'live', marks: [], route: '/@[handle]/book', code: 'BookingInquiryForm → inquiries.send · MCP request_private_class', refs: ['RAZ-964'],
+  { id: 'inquiry', phase: 'asked', lane: 'organizer', name: 'Send a booking request', status: 'live', marks: [], route: '/@[handle]/book', code: 'BookingInquiryForm → inquiries.send', refs: ['RAZ-964'],
     note: 'What, when, where, guests, budget, a message. No account is needed. Signed in, it is filled in and sent as one of the asker’s pages. Rate-limited per asker and per page. The asker gets no copy of what they sent.' },
   { id: 'inquiry-route', phase: 'asked', lane: 'system', name: 'Deliver the request', status: 'partial', marks: ['manual', 'silent'], code: 'inquiries.send → sendBookingInquiryEmail · businessEvents.inbox (booking)',
     note: 'To the page’s team by email (Reply-To the asker) and as “X wants to book …” under Needs you. When nobody runs the page, it goes to its private booking email. Without one, it goes to hello@wedance.vip for someone at WeDance to pass on by hand, and the asker is told only “WeDance passes it on”.' },
   { id: 'add-to-lineup', phase: 'asked', lane: 'organizer', name: '“Add to an event’s line-up”', status: 'live', marks: ['manual', 'silent'], route: '/@[handle]/book', code: 'inquiries.me · inquiries.addToEvent', refs: ['RAZ-964'],
     note: 'Under the request form, an organiser can add the artist to one of their upcoming events with the same styles (one row per series), or draft a new event with them. That puts them in events.artists and opens the editor. The artist is not asked or told: “Then send the link from your event.”' },
-  { id: 'invite', phase: 'asked', lane: 'organizer', name: 'Invite from the line-up', status: 'partial', marks: ['manual'], route: '/business/events/[id]', code: 'artistInvites.link · artistInvites.notify · MCP invite_artist',
+  { id: 'invite', phase: 'asked', lane: 'organizer', name: 'Invite from the line-up', status: 'partial', marks: ['manual'], route: '/business/events/[id]', code: 'artistInvites.link · artistInvites.notify',
     note: 'A personal /confirm/<token> link with the offer and a ready message. WeDance emails it only when someone runs the artist’s page. Otherwise the organiser copies it into WhatsApp or Instagram, and most synced artists have nobody running their page.' },
-  { id: 'role', phase: 'asked', lane: 'organizer', name: 'Post a role on /gigs', status: 'live', marks: [], route: '/gigs', code: 'gigs.create (kind role) · MCP post_gig_offer',
+  { id: 'role', phase: 'asked', lane: 'organizer', name: 'Post a role on /gigs', status: 'live', marks: [], route: '/gigs', code: 'gigs.create (kind role)',
     note: 'An open role (“DJ for our Friday social”) with a contact email and a deadline. Artists apply on the page.' },
 
   // Answer
-  { id: 'inquiry-reply', phase: 'answer', lane: 'artist', name: 'Answer a request', status: 'partial', marks: ['manual'], route: '/business/network/[username]/bookings', code: 'inquiries.book · inquiries.setStatus · MCP book_inquiry / mark_inquiry',
+  { id: 'inquiry-reply', phase: 'answer', lane: 'artist', name: 'Answer a request', status: 'partial', marks: ['manual'], route: '/business/network/[username]/bookings', code: 'inquiries.book · inquiries.setStatus',
     note: '“Yes, book it” emails the asker and, when they have a page, drafts their event with this artist confirmed and the budget as the offer (RAZ-1089). “I replied by email” and Decline are still marks for the team: a decline doesn’t email the asker.' },
-  { id: 'invite-answer', phase: 'answer', lane: 'artist', name: 'Confirm or decline the invite', status: 'live', marks: ['wait'], route: '/confirm/[token]', code: 'artistInvites.get · artistInvites.respond · MCP respond_invite', refs: ['#515', '#520', '#521'],
+  { id: 'invite-answer', phase: 'answer', lane: 'artist', name: 'Confirm or decline the invite', status: 'live', marks: ['wait'], route: '/confirm/[token]', code: 'artistInvites.get · artistInvites.respond', refs: ['#515', '#520', '#521'],
     note: 'The event, who else is on it, their slot, the offer or their own fee and needs, the name and photo for this flyer, and whether posts may tag them. A team sees it as “Is X in?” under Needs you. Signed out, they leave an email and get their answer in writing.' },
-  { id: 'take-over', phase: 'answer', lane: 'artist', name: 'Take over the page', status: 'live', marks: [], code: 'artistInvites.claim · artistInvites.confirmEmail · MCP claim_profile', refs: ['#521'],
+  { id: 'take-over', phase: 'answer', lane: 'artist', name: 'Take over the page', status: 'live', marks: [], code: 'artistInvites.claim · artistInvites.confirmEmail', refs: ['#521'],
     note: '“That’s me, confirm” in the answer copy signs them in and, while nobody runs the page, makes them its owner, with no admin review. This is the only fast way in, and it only opens when an organiser invites them.' },
-  { id: 'apply', phase: 'answer', lane: 'artist', name: 'Apply to a role', status: 'live', marks: [], route: '/gigs', code: 'gigs.applyTo → sendGigApplicationEmail · MCP apply_to_gig',
+  { id: 'apply', phase: 'answer', lane: 'artist', name: 'Apply to a role', status: 'live', marks: [], route: '/gigs', code: 'gigs.applyTo → sendGigApplicationEmail',
     note: 'A message, optionally as their artist page. The poster is emailed with a link to the page. One application per gig; closed or past-deadline gigs refuse it.' },
   { id: 'answer-back', phase: 'answer', lane: 'organizer', name: 'Hear the answer', status: 'live', marks: [], code: 'sendInviteAnsweredEmail · BusinessLineupPicker · gigs.decideApplication → sendGigDecisionEmail', refs: ['#521'],
     note: 'An invite answer arrives by email and as a chip in the line-up (in, can’t make it, terms, email confirmed). Gig posters accept or decline on /gigs?mine=1, and the artist is emailed either way.' },
@@ -81,7 +81,7 @@ export const artistSteps: BpStep<ArtistLane, ArtistPhase>[] = [
   // On the line-up
   { id: 'deal-to-lineup', phase: 'lineup', lane: 'system', name: 'A yes becomes a booking', status: 'partial', marks: ['manual'], code: 'inquiries.book → events draft + profileInvites confirmed',
     note: '“Yes, book it” puts the artist on a draft of the asker’s event, confirmed, with the budget as the offer, when the asker has a page (RAZ-1089). With no page the yes is saved and emailed, and there is no line-up. An accepted gig application still doesn’t create an invite: the organiser adds them by hand.' },
-  { id: 'schedule', phase: 'lineup', lane: 'system', name: 'On their page and the event', status: 'live', marks: [], route: '/@[handle]', code: 'events.artists · MCP profile_schedule',
+  { id: 'schedule', phase: 'lineup', lane: 'system', name: 'On their page and the event', status: 'live', marks: [], route: '/@[handle]', code: 'events.artists',
     note: 'Being in events.artists puts the event on the artist’s /@handle schedule, and the artist in the event page’s Lineup and the city page. This already happens before they confirm.' },
   { id: 'flyer', phase: 'lineup', lane: 'system', name: 'Their name on the flyer', status: 'live', marks: [], code: 'events.flyerOptions (names, photos)',
     note: 'The flyer uses the name and photo the artist chose in the invite, or the organiser’s suggestion until they answer.' },

@@ -243,8 +243,7 @@ export const referralRouter = router({
   /**
    * Everything to promote an event: flyer (story + feed), caption in the
    * event's languages, hashtags, and for a promoter page its tracked link and QR
-   * code. Paints a flyer only when the event has none (poll flyer_status with
-   * the batch). The event's team may use any of their pages (no link then).
+   * code. Paints a flyer only when the event has none. The event's team may use any of their pages (no link then).
    */
   promoKit: protectedProcedure
     .input(z.object({
@@ -282,7 +281,7 @@ export const referralRouter = router({
         event: { ...eventCard(origin, ev), host: host?.name ?? null, styles: ev.styles ?? [] },
         flyer: {
           story: flyers.story, feed: flyers.feed,
-          painting: painting ? { batchId: painting.batchId, next: 'A flyer is being painted (about a minute): poll flyer_status with this batch_id, or call promo_kit again.' } : null,
+          painting: painting ? { batchId: painting.batchId, next: 'A flyer is being painted (about a minute). Ask again in a minute.' } : null,
           hint: flyers.recentFailure && !flyers.story && !flyers.feed
             ? `The flyer painting just failed (${flyers.recentFailure}). Try again in a few minutes, or ask the organizer.`
             : !flyers.story && !flyers.feed && !painting ? 'No flyer yet. Ask the organizer, or call again with paint_if_missing.' : (flyers.story && !flyers.feed ? 'Only the story (9:16) exists; the organizer can make the 4:5 feed version from it.' : null),
@@ -291,7 +290,7 @@ export const referralRouter = router({
         captionNote: cap.error ?? null,
         hashtags: kitHashtags(cap.caption?.text, ev.styles ?? [], ev.city),
         link: link ? { url, code: link.code, qr: qrUrls(origin, link.code), linkInBio: 'Instagram captions can’t hold links: put the link in your bio or on a story link sticker.' } : null,
-        forInfluencer: isInfluencer(page) ? 'Post the story with a link sticker to your link, the feed post with the caption, and tag the organizer. Sign-ups and tickets from your link show in my_results.' : null,
+        forInfluencer: isInfluencer(page) ? 'Post the story with a link sticker to your link, the feed post with the caption, and tag the organizer. Sign-ups and tickets from your link show on your promoter page.' : null,
       }
     }),
 })

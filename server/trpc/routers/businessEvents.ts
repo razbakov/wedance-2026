@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { eq, and, or, gte, lt, inArray, isNull, isNotNull, ne, desc, asc, sql } from 'drizzle-orm'
 import { TRPCError } from '@trpc/server'
 import { router, protectedProcedure, publicProcedure } from '../trpc'
-import { events, profiles, profileMembers, profileClaims, cities, profileSuggestions, bookingInquiries, planItems, attendances, festivals, festivalSignups, dancers, eventFlyers, eventRsvps, follows } from '../../database/schema'
+import { events, profiles, profileMembers, profileClaims, cities, profileSuggestions, bookingInquiries, planItems, attendances, festivals, festivalSignups, dancers, eventFlyers, eventRsvps, follows, reviews } from '../../database/schema'
 import { waitingLong } from '../../../shared/utils/bookingAccept'
 import { slugify, randomSuffix } from '../../utils/slug'
 import { resolveTimezone, seriesKey } from '../../utils/v3EventSync'
@@ -447,6 +447,26 @@ function shiftedCopy(ev: any, shift: number, extra: Record<string, unknown> = {}
 
 const MAX_CANCEL = 50
 
+/** A synced event that was deleted stays as a tombstone (so the v3 sync does not recreate it) and is hidden from every list. */
+function notRemoved() {
+  return sql`coalesce(${events.sourceRef}->>'removed', '') <> 'true'`
+}
+
+/** Plans and reviews hang off the id (and a festival's key) with no foreign key, so they go with the event. */
+async function dropPlansAndReviews(db: any, evs: { id: string; festival?: { key?: string | null } | null }[]) {
+  const ids = evs.map(e => e.id)
+  const keys = [...new Set(evs.map(e => e.festival?.key).filter((k): k is string => !!k))]
+  await db.delete(planItems).where(or(
+    and(eq(planItems.itemType, 'event'), inArray(planItems.itemId, ids)),
+    ...(keys.length ? [and(eq(planItems.itemType, 'festival'), inArray(planItems.itemId, keys))] : []),
+    ...keys.map(k => and(eq(planItems.itemType, 'workshop'), sql`${planItems.itemId} like ${`${k}:%`}`)),
+  ))
+  await db.delete(reviews).where(or(
+    and(sql`${reviews.targetType} = 'event'`, inArray(reviews.targetSlug, ids)),
+    ...(keys.length ? [and(sql`${reviews.targetType} = 'festival'`, inArray(reviews.targetSlug, keys))] : []),
+  ))
+}
+
 /** An event I manage that can be cancelled: live (published, not archived) and not over yet. */
 async function cancellable(ctx: any, id: string) {
   const ev = await requireEventManager(ctx, id)
@@ -471,7 +491,7 @@ export const businessEventsRouter = router({
         .orderBy(asc(events.startDate)).limit(500)
       // Archived: the latest 50, newest first; Restore brings one back as a draft.
       const gone = await ctx.db.select(listColumns).from(events)
-        .where(and(inArray(events.hostProfileId, ids), eq(events.archived, true)))
+        .where(and(inArray(events.hostProfileId, ids), eq(events.archived, true), notRemoved()))
         .orderBy(desc(events.updatedAt)).limit(50)
       const checks = await checklistFor(ctx.db, rows)
       const now = Date.now()
@@ -509,6 +529,7 @@ export const businessEventsRouter = router({
     .input(z.object({ id: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
       const ev = await requireEventManager(ctx, input.id)
+      if (ev.sourceRef?.removed) throw new TRPCError({ code: 'NOT_FOUND', message: 'Event not found.' })
       const host = await eventHostProfile(ctx.db, ev)
       const [venue] = ev.venueUsername
         ? await ctx.db.select({ name: profiles.name, address: profiles.address }).from(profiles).where(eq(profiles.username, ev.venueUsername))
@@ -768,6 +789,7 @@ export const businessEventsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const ev = await requireEventManager(ctx, input.id)
       if (!ev.hostProfileId) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Only events run on WeDance can be restored here.' })
+      if (ev.sourceRef?.removed) throw new TRPCError({ code: 'BAD_REQUEST', message: 'This event was deleted.' })
       await ctx.db.update(events).set({ archived: false, published: false, updatedAt: new Date() }).where(eq(events.id, ev.id))
       return { restored: true }
     }),
@@ -793,6 +815,56 @@ export const businessEventsRouter = router({
         await ctx.db.update(events).set({ ...stamp, sourceRef: { ...(s.sourceRef ?? {}), dismissed: 'series' } }).where(eq(events.id, s.id))
       }
       return { archived: dates.length }
+    }),
+
+  // Delete: gone from Upcoming, Drafts, Past and Archived. Nobody is emailed —
+  // that's Cancel. An event created here is removed. One mirrored from
+  // wedance.vip stays as a tombstone (archived, edited, sourceRef.removed) so
+  // the daily sync does not publish it again. Web only (not in PROCEDURE_SCOPES).
+  deletePreview: protectedProcedure
+    .input(z.object({ ids: z.array(z.string().uuid()).min(1).max(MAX_CANCEL) }))
+    .query(async ({ ctx, input }) => {
+      let signedUp = 0
+      for (const id of [...new Set(input.ids)]) {
+        const ev = await requireEventManager(ctx, id)
+        signedUp += (await signupsOf(ctx.db, ev, ctx.dancerId)).length
+      }
+      return { count: new Set(input.ids).size, signedUp }
+    }),
+
+  delete: protectedProcedure
+    .input(z.object({ ids: z.array(z.string().uuid()).min(1).max(MAX_CANCEL) }))
+    .mutation(async ({ ctx, input }) => {
+      const evs = []
+      for (const id of [...new Set(input.ids)]) {
+        const ev = await requireEventManager(ctx, id)
+        // Taking a live event off the public pages is a publish-level change.
+        if (ev.published && !ev.archived) assertScope(ctx, 'business:publish')
+        evs.push(ev)
+      }
+      await dropPlansAndReviews(ctx.db, evs)
+      const now = new Date()
+      const hard = evs.filter(e => !e.sourceId)
+      const soft = evs.filter(e => e.sourceId)
+      if (hard.length) await ctx.db.delete(events).where(inArray(events.id, hard.map(e => e.id)))
+      for (const ev of soft) {
+        await ctx.db.update(events).set({
+          archived: true,
+          published: false,
+          updatedAt: now,
+          editedAt: now,
+          editedBy: ctx.dancerId,
+          sourceRef: { ...(ev.sourceRef ?? {}), removed: true },
+        }).where(eq(events.id, ev.id))
+      }
+      for (const ev of evs) {
+        const host = await eventHostProfile(ctx.db, ev)
+        trackServer(ctx, 'event_deleted', {
+          event_id: ev.id, bulk: evs.length > 1, synced: !!ev.sourceId,
+          is_festival: !!ev.isFestival, host_type: host?.type ?? null, ...profileGroup(host?.username),
+        })
+      }
+      return { deleted: evs.length }
     }),
 
   // Cancel (RAZ-948): the event stays published and listed, marked "Cancelled"

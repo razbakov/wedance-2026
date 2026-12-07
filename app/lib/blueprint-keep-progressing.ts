@@ -6,15 +6,16 @@
  * `code`): My plan's Goals and Courses (useGoals, plan.myCourses),
  * /artists and /@handle (follow.*, review.*), /@handle/book and MCP
  * request_private_class (inquiries.*), course series
- * (businessEvents.createSeries, MCP recurring_series), sign-ups (rsvp.signUp)
+ * (businessEvents.createSeries), sign-ups (rsvp.signUp)
  * and the school's Contacts. Re-read against the code on 2026-11-25
  * (RAZ-1072; RAZ-1089: a yes on a private-class request emails the student).
+ * Follow on organizer and venue pages re-read 2026-11-25 (RAZ-1100).
  * Not run end to end with a test student and school yet.
  * Shown at /docs/blueprints/keep-progressing.
  */
 import type { Blueprint, BpGap, BpLaneDef, BpPhaseDef, BpStep } from './blueprint'
 
-export const KEEP_PROGRESSING_BLUEPRINT_UPDATED = '2026-11-25'
+export const KEEP_PROGRESSING_BLUEPRINT_UPDATED = '2026-12-07'
 
 export type KeepLane = 'student' | 'system' | 'school'
 export type KeepPhase = 'goal' | 'find' | 'enroll' | 'weekly' | 'practise' | 'private' | 'progress' | 'next'
@@ -50,17 +51,17 @@ export const keepSteps: BpStep<KeepLane, KeepPhase>[] = [
     note: 'Search by name, dance style, event type (wedding, birthday, corporate) and service area — a city includes artists who travel there. Teachers sit next to DJs and performers: no “teaches” filter, no level, nothing that says who runs a weekly class near you.' },
   { id: 'teacher-page', phase: 'find', lane: 'student', name: 'Teacher page', status: 'live', marks: [], route: '/@handle', code: 'entity.getByHandle · EventSchedule', refs: ['P501'],
     note: 'Bio, styles, languages, socials and the schedule of their classes and events, then reviews. “Book <name>” and Follow sit under the photo.' },
-  { id: 'reviews', phase: 'find', lane: 'student', name: 'Read / write reviews', status: 'partial', marks: [], route: '/@handle', code: 'ReviewsSection · review.create (MCP write_review)',
+  { id: 'reviews', phase: 'find', lane: 'student', name: 'Read / write reviews', status: 'partial', marks: [], route: '/@handle', code: 'ReviewsSection · review.create',
     note: '1–5 stars with text. Anyone signed in can review anyone: nothing checks they ever took a class with the teacher, so a review says little about teaching.' },
   { id: 'follow', phase: 'find', lane: 'student', name: 'Follow the teacher', status: 'partial', marks: [], route: '/@handle', code: 'follow.toggle · recordFollowContact', refs: ['P220'],
-    note: 'On artist and promoter pages only (not venues or schools that are venues). Following makes the dancer one of the page’s Contacts it may email (RAZ-1092; the button says so); unfollowing stops it. Still no feed or My plan item when they announce a new course or workshop.' },
+    note: 'Follow is on every page: artist, promoter, organizer and venue (RAZ-1100). Following makes the dancer one of the page’s Contacts it may email (RAZ-1092; the button says so); unfollowing stops it. Still no feed or My plan item when they announce a new course or workshop.' },
   { id: 'school-listed', phase: 'find', lane: 'school', name: 'Classes are listed', status: 'live', marks: [], route: '/@handle', code: 'v3EventSync · businessEvents.create',
     note: 'Classes synced from wedance.vip or created in Business show on the page, the city page and the enroll picker. New followers show on Business → Home (last 7 days) — the page hears about the follower, not the other way round.' },
 
   // Enroll in a course
   { id: 'picker', phase: 'enroll', lane: 'student', name: 'Add a course on My plan', status: 'partial', marks: [], route: '/my-plan#courses', code: 'events.byCity → plan.add (metadata type class)',
     note: 'Courses → “Upcoming classes in <city>”: every dated class in your city, one row per date, read as “All levels” unless the event says otherwise (week_plan_add, source enroll_picker). No filter by style, level, teacher or your goal.' },
-  { id: 'series', phase: 'enroll', lane: 'school', name: 'Publish a course', status: 'live', marks: [], route: '/business/events/new', code: 'businessEvents.createSeries · copy (MCP recurring_series)',
+  { id: 'series', phase: 'enroll', lane: 'school', name: 'Publish a course', status: 'live', marks: [], route: '/business/events/new', code: 'businessEvents.createSeries · copy',
     note: 'Every week / 2 weeks / month until a date or count, holidays skipped; each date is its own event in one series. A series has no level, no “course of 8 classes” and no price for the whole course.' },
   { id: 'my-courses', phase: 'enroll', lane: 'system', name: 'Show the course', status: 'partial', marks: [], route: '/my-plan#courses', code: 'plan.myCourses (server/utils/myPlanFeeds.ts)',
     note: 'One card per series with its next class, venue and price. The card leaves teacher and level empty, even when the event’s line-up names the teacher.' },
@@ -88,7 +89,7 @@ export const keepSteps: BpStep<KeepLane, KeepPhase>[] = [
     note: 'Contacts → Email N with an “I’m coming” card works, but only for contacts the page may email — most class sign-ups aren’t. So the invite goes out in the class WhatsApp group instead.' },
 
   // Private class / workshop
-  { id: 'book', phase: 'private', lane: 'student', name: 'Ask for a private class', status: 'live', marks: [], route: '/@handle/book', code: 'BookingInquiryForm → inquiries.send (MCP request_private_class)',
+  { id: 'book', phase: 'private', lane: 'student', name: 'Ask for a private class', status: 'live', marks: [], route: '/@handle/book', code: 'BookingInquiryForm → inquiries.send',
     note: '“Book <name>” → “Workshop or class”, date, message. Works signed out; also from ChatGPT or Claude with the account email.' },
   { id: 'inbox', phase: 'private', lane: 'school', name: 'Get and answer the request', status: 'partial', marks: ['manual'], route: '/business/network/[username]/bookings', code: 'sendBookingInquiryEmail · inquiries.book · inquiries.setStatus',
     note: 'The team is emailed and sees it under Bookings. “Yes, book it” saves the booking and emails the student, and when the student has a page puts the teacher on a draft event (RAZ-1089). “I replied by email” is still only a mark, and a decline doesn’t email the student.' },
