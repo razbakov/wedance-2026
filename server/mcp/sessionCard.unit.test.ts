@@ -13,7 +13,7 @@ describe('sessionCard', () => {
   it('names the signed-in account, its pages and that a website is sections', () => {
     const lines = sessionCard(dora, { canEditSite: true }).split('\n')
     expect(lines).toHaveLength(4)
-    expect(lines[0]).toBe('Signed in as Dora Torres (@dora-torres). This is the account; do not look them up with get_profile.')
+    expect(lines[0]).toBe('Signed in as Dora Torres (@dora-torres). This is the account; do not look them up with find_pages.')
     expect(lines[1]).toBe('Pages: Dora Torres (@dora-torres, artist).')
     expect(lines[2]).toBe('Website: @dora-torres: none yet.')
     expect(lines[3]).toBe('A website is sections on that page (texts, images, look), edited with get_my_site and update_my_site. It is not a codebase, a template, or a GitHub project.')

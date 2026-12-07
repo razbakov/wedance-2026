@@ -18,7 +18,7 @@ import { profileGroup, trackServer } from '../../utils/posthog'
  * An event from an Instagram post (#453): paste the link of the organiser's
  * post or reel, get a complete DRAFT — name, date and times, price, ticket
  * link, programme, line-up and venue as WeDance pages, the post's picture as
- * the cover. Used by the new-event page and the MCP tool import_from_instagram.
+ * the cover. Used by the new-event page and MCP create_event when post is set.
  *
  * Post → Apify (server/utils/instagram/post.ts) → Gemini reads the caption
  * (eventExtract.ts, which also checks the answer) → pages and the draft

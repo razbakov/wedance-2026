@@ -11,7 +11,7 @@
  */
 import type { Blueprint, BpGap, BpLaneDef, BpPhaseDef, BpStep } from './blueprint'
 
-export const BLUEPRINT_UPDATED = '2026-12-03'
+export const BLUEPRINT_UPDATED = '2026-12-07'
 
 export type BpLane = 'organizer' | 'system' | 'venue' | 'artist' | 'dancers'
 export type BpPhase = 'page' | 'draft' | 'venue' | 'lineup' | 'flyer' | 'promote' | 'publish' | 'night'
@@ -53,7 +53,7 @@ export const bpSteps: BpStep<BpLane, BpPhase>[] = [
     note: 'One checklist: cover, ticket or “free”, venue, line-up, artist Instagram, artist photo. Shown in the editor, events list and Business inbox; MCP adds the tool that fixes each one. It checks that fields are filled, not that anyone agreed.' },
 
   // Venue
-  { id: 'ask', phase: 'venue', lane: 'organizer', name: 'Ask venues', status: 'live', marks: [], code: 'venueAsks.ask · MCP suggest_venues', refs: ['#514'],
+  { id: 'ask', phase: 'venue', lane: 'organizer', name: 'Ask venues', status: 'live', marks: [], code: 'venueAsks.ask', refs: ['#514'],
     note: 'Needs, guests and an offer per venue; several venues can be asked for the same night.' },
   { id: 'ask-link', phase: 'venue', lane: 'system', name: 'Venue link + email', status: 'partial', marks: ['manual'], code: 'venueAsks.ask · artistInvites.notify',
     note: 'A personal link and a ready message to copy. WeDance emails it only when the venue page has a team (once a day at most). Most synced venues have none, so the organiser sends it by WhatsApp or Instagram.' },
@@ -99,7 +99,7 @@ export const bpSteps: BpStep<BpLane, BpPhase>[] = [
     note: 'Proposed posts for the run-up, captions in one or two languages, tagging the venue and artists’ Instagram.' },
   { id: 'ig', phase: 'promote', lane: 'organizer', name: 'Post to Instagram', status: 'partial', marks: [], code: 'instagram.publishPost', refs: ['#501'],
     note: 'Feed or story in one click once the page’s Instagram is connected. The Meta app is in dev mode: only people with a role on it can connect.' },
-  { id: 'kit', phase: 'promote', lane: 'system', name: 'Promo kit for the line-up', status: 'partial', marks: ['manual'], code: 'referral.promoKit · MCP promo_kit', refs: ['RAZ-929'],
+  { id: 'kit', phase: 'promote', lane: 'system', name: 'Promo kit for the line-up', status: 'partial', marks: ['manual'], code: 'referral.promoKit', refs: ['RAZ-929'],
     note: 'A tracked link and the flyer for each artist and venue, but only through the AI app: no web page shows it, and nobody is sent it.' },
   { id: 'share', phase: 'promote', lane: 'artist', name: 'Share the event', status: 'partial', marks: ['manual'],
     note: 'Artists and venues are the biggest audience, and sharing depends entirely on the organiser asking them.' },
@@ -119,7 +119,7 @@ export const bpSteps: BpStep<BpLane, BpPhase>[] = [
   // Night
   { id: 'remind', phase: 'night', lane: 'dancers', name: 'Reminder before', status: 'missing', marks: ['silent'],
     note: 'Dancers who answered or pressed Going! get no reminder. See “Come back” on the UX map.' },
-  { id: 'door', phase: 'night', lane: 'organizer', name: 'Door check-in', status: 'live', marks: [], route: '/business/events/[id]/door', code: 'attendance.door · attendance.checkIn · MCP door_list, check_in', refs: ['RAZ-928'],
+  { id: 'door', phase: 'night', lane: 'organizer', name: 'Door check-in', status: 'live', marks: [], route: '/business/events/[id]/door', code: 'attendance.door · attendance.checkIn', refs: ['RAZ-928'],
     note: 'Phone list of RSVPs, Going! and tickets. One tap checks a guest in; Who’s coming shows how many. The AI app uses the same procedures. Nothing is emailed.' },
   { id: 'after', phase: 'night', lane: 'dancers', name: 'After the night', status: 'partial', marks: [], code: 'reviewAsk · /api/cron/review-asks',
     note: 'The morning after, everyone who went gets “How was it?” with star links (not festivals). No photo prompt and no “next date”, and the venue and artists get no recap.' },

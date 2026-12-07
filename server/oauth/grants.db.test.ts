@@ -82,7 +82,7 @@ describe.skipIf(!DATABASE_URL)('pages made through a connected app join its gran
     await db.delete(schema.dancers).where(inArray(schema.dancers.id, Object.values(ids)))
   })
 
-  it('create_my_page → create_event → get_my_event in the same connection, no reconnect', async () => {
+  it('create_my_page → create_event → my_events in the same connection, no reconnect', async () => {
     const app = await connect(ids.alex, ['business:read', 'business:write'], [])
     // Connected with no pages: the tool to make the first one is still there.
     const made = json(await callTool(tool('create_my_page'), { type: 'organizer', name: `${tag} B-Fest`, city: 'Berlin', instagram: `${ig}fest` }, await app.request()))
@@ -93,7 +93,7 @@ describe.skipIf(!DATABASE_URL)('pages made through a connected app join its gran
     expect(t.ctx.grantedProfileIds).toEqual([p.id])
     const ev = await callTool(tool('create_event'), { profile: made.handle, name: `${tag} Festival night`, type: 'Party', date: '2031-06-06', start_time: '21:00' }, t)
     expect(ev.isError, JSON.stringify(ev)).toBeFalsy()
-    const got = await callTool(tool('get_my_event'), { event_id: json(ev).id }, await app.request())
+    const got = await callTool(tool('my_events'), { event_id: json(ev).id }, await app.request())
     expect(got.isError, JSON.stringify(got)).toBeFalsy()
     expect(json(got).name).toBe(`${tag} Festival night`)
     // The dancer owns it, and the app still can't touch the page it was never given.
@@ -104,7 +104,7 @@ describe.skipIf(!DATABASE_URL)('pages made through a connected app join its gran
 
   it('add_profile_from_instagram then create_my_page with that account: the page becomes theirs and usable', async () => {
     const app = await connect(ids.alex, ['business:read', 'business:write'], [pages.existing.id])
-    const added = json(await callTool(tool('add_profile_from_instagram'), { instagram: `${ig}x`, type: 'organizer' }, await app.request()))
+    const added = await (await app.request()).caller.businessEvents.addFromInstagram({ instagram: `${ig}x`, type: 'organizer' })
     madeHandles.push(added.username)
     // Added for a line-up: not the dancer's page, so not usable as a host.
     await expect((await app.request()).caller.businessEvents.create({ hostUsername: added.username, name: `${tag} early`, type: 'Party', date: '2031-06-08', startTime: '20:00' } as any)).rejects.toThrow()
