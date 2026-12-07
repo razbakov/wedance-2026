@@ -16,21 +16,18 @@ describe('dynamic tool list', () => {
   const anon = { scopes: [], grantedProfileIds: [], isAdmin: false }
   it('anonymous callers see only the public reads', () => {
     const list = names(anon)
-    expect(list).toContain('find_events')
-    expect(list).toContain('get_event')
+    expect(list).toEqual(['find_events', 'get_event', 'find_pages'])
     expect(list).not.toContain('me')
-    expect(list).not.toContain('add_to_plan')
-    expect(list).not.toContain('my_profiles')
-    expect(list.length).toBeLessThanOrEqual(14)
     expect(visibleTools(anon).every(t => t.annotations.readOnlyHint)).toBe(true)
   })
   it('dancer scopes add dancer tools, never business ones', () => {
     const list = names({ scopes: ['me:read', 'plan:write', 'social:write'], grantedProfileIds: [], isAdmin: false })
-    expect(list).toEqual(expect.arrayContaining(['me', 'my_plan', 'add_to_plan', 'ask_locals', 'follow', 'request_private_class']))
+    expect(list).toEqual(expect.arrayContaining(['me', 'find_events', 'get_event', 'find_pages']))
     expect(list).not.toContain('create_event')
+    expect(list).not.toContain('my_plan')
   })
-  it('a tool needing two scopes needs both', () => {
-    expect(names({ scopes: ['social:write'], grantedProfileIds: [], isAdmin: false })).not.toContain('request_private_class')
+  it('me needs me:read', () => {
+    expect(names({ scopes: ['social:write'], grantedProfileIds: [], isAdmin: false })).not.toContain('me')
   })
   it('business tools need a business scope AND a granted profile', () => {
     expect(names({ scopes: ['business:publish'], grantedProfileIds: [], isAdmin: false })).not.toContain('my_events')
@@ -40,7 +37,7 @@ describe('dynamic tool list', () => {
     const writer = names({ scopes: ['business:write'], grantedProfileIds: ['p1'], isAdmin: false })
     expect(writer).toEqual(expect.arrayContaining(['create_event', 'make_flyer', 'my_events']))
     expect(writer).not.toContain('publish_event')
-    expect(names({ scopes: ['business:publish'], grantedProfileIds: ['p1'], isAdmin: false })).toEqual(expect.arrayContaining(['publish_event', 'invite_artist', 'create_event']))
+    expect(names({ scopes: ['business:publish'], grantedProfileIds: ['p1'], isAdmin: false })).toEqual(expect.arrayContaining(['publish_event', 'create_event', 'update_my_site']))
   })
   it('an app with business:write but no pages yet can still make the first one (#447)', () => {
     const noPages = names({ scopes: ['business:write'], grantedProfileIds: [], isAdmin: false })
@@ -48,9 +45,9 @@ describe('dynamic tool list', () => {
     expect(noPages).not.toContain('create_event')
     expect(names({ scopes: ['business:read'], grantedProfileIds: ['p1'], isAdmin: false })).not.toContain('create_my_page')
   })
-  it('admin tools only for an admin context', () => {
-    expect(names({ scopes: ['admin'], grantedProfileIds: [], isAdmin: false })).not.toContain('admin_pending_claims')
-    expect(names({ scopes: ['admin'], grantedProfileIds: [], isAdmin: true })).toContain('admin_pending_claims')
+  it('there is no admin tool', () => {
+    expect(TOOLS.some(t => t.scopes.includes('admin'))).toBe(false)
+    expect(names({ scopes: ['admin'], grantedProfileIds: [], isAdmin: true })).toEqual(names(anon))
   })
   it('no wave tools in v1, every tool annotated, publish tools are two-step', () => {
     expect(TOOLS.some(t => /wave/i.test(t.name))).toBe(false)
@@ -84,14 +81,13 @@ describe('ChatGPT tool list (RAZ-1081)', () => {
   it('gives an organiser create, update and publish inside the schema budget', () => {
     const full = visibleTools(organizer)
     const chat = visibleTools({ ...organizer, app: 'chatgpt' })
-    expect(chatgptDefinitionChars(full)).toBeGreaterThan(CHATGPT_SCHEMA_CHAR_BUDGET)
+    expect(chatgptDefinitionChars(full)).toBeLessThanOrEqual(CHATGPT_SCHEMA_CHAR_BUDGET)
     expect(chatgptDefinitionChars(chat)).toBeLessThanOrEqual(CHATGPT_SCHEMA_CHAR_BUDGET)
     // cl100k is about 3.7 characters per token here; 3.6 stays under ChatGPT's 16,000.
     expect(chatgptDefinitionChars(chat) / 3.6).toBeLessThan(16_000)
     expect(chat.map(t => t.name)).toEqual(expect.arrayContaining([
-      'create_event', 'update_event', 'publish_event',
-      'import_from_instagram', 'make_flyer', 'invite_artist',
-      'find_events', 'add_to_plan',
+      'me', 'create_event', 'update_event', 'publish_event', 'make_flyer',
+      'find_events', 'get_my_site', 'update_my_site',
     ]))
     expect(full.map(t => t.name)).toEqual(expect.arrayContaining(chat.map(t => t.name)))
   })
@@ -101,7 +97,7 @@ describe('ChatGPT tool list (RAZ-1081)', () => {
   it('a dancer on ChatGPT does not get event management', () => {
     const dancer = { scopes: ['me:read', 'plan:write', 'social:write'] as const, grantedProfileIds: [], isAdmin: false, app: 'chatgpt' as const }
     expect(names(dancer)).not.toContain('create_event')
-    expect(names(dancer)).toContain('my_plan')
+    expect(names(dancer)).toContain('me')
     expect(names(dancer)).toContain('find_events')
   })
 })
@@ -202,13 +198,13 @@ describe('create_event / update_event write the programme as festival.sessions',
   /** Args through the tool's own schema, as the MCP server does. */
   const args = (name: string, raw: Record<string, unknown>) => z.object(tool(name).input).parse(raw)
   function fake(stored: any = null) {
-    const calls: Record<string, any[]> = { create: [], update: [], createSeries: [] }
+    const calls: Record<string, any[]> = { create: [], update: [], duplicate: [] }
     const businessEvents = {
       // After a create, get reads back the new draft (as the router would).
       get: async () => stored ?? { id: '11111111-1111-4111-8111-111111111111', name: calls.create![0]?.name ?? '', date: '2026-10-31', startTime: '20:00', timezone: 'Europe/Berlin', artists: [], agenda: [], festival: calls.create![0]?.festival ?? null, gaps: [{ key: 'lineup', label: 'line-up' }], flyer: { ready: 0, painting: 0, kept: false, latestUrl: null } },
       create: async (i: any) => { calls.create!.push(i); return { id: '11111111-1111-4111-8111-111111111111' } },
       update: async (i: any) => { calls.update!.push(i); return { saved: true } },
-      createSeries: async (i: any) => { calls.createSeries!.push(i); return { seriesId: 'host-x', published: false, created: [] } },
+      duplicate: async (i: any) => { calls.duplicate!.push(i); return { created: [] } },
     }
     return { calls, t: { caller: { businessEvents }, ctx: {}, origin: 'https://x' } as any }
   }
@@ -345,23 +341,23 @@ describe('create_event / update_event write the programme as festival.sessions',
     expect(p.changes.programme.to).toMatchObject([{ time: '22:00', type: 'party', title: 'Party' }])
   })
 
-  it('get_my_event returns the programme as sessions (an old agenda read as sessions)', async () => {
+  it('my_events with an event id returns the programme as sessions (an old agenda read as sessions)', async () => {
     const { t } = fake(legacy)
-    const r: any = await tool('get_my_event').run(t, { event_id: legacy.id })
+    const r: any = await tool('my_events').run(t, { event_id: legacy.id })
     expect(r).not.toHaveProperty('agenda')
     expect(r.festival).toBeNull()
     expect(r.programme).toMatchObject([{ time: '21:00', type: 'workshop', title: 'Workshop' }, { time: '22:00', type: 'party', title: 'Party' }])
     const { t: t2 } = fake({ ...legacy, agenda: [], festival: { key: 'k', passes: [], sessions: [{ id: 's-a', date: '2026-10-31', time: '21:00', duration: 60, type: 'workshop', title: 'A', artist: 'ana', style: '', level: 'Beginner' }] } })
-    const r2: any = await tool('get_my_event').run(t2, { event_id: legacy.id })
+    const r2: any = await tool('my_events').run(t2, { event_id: legacy.id })
     expect(r2.programme).toMatchObject([{ id: 's-a', title: 'A', artist: 'ana' }])
     expect(r2.festival).toEqual({ key: 'k', passes: [] })
   })
 
-  it('recurring_series sends the programme to every date, never an agenda', async () => {
+  it('weeks copies the new draft; the programme is sessions, never an agenda', async () => {
     const { calls, t } = fake()
-    await tool('recurring_series').run(t, args('recurring_series', { ...party, every: 'week', count: 4, agenda: [{ time: '20:00', what: 'Class' }] }))
-    const input = calls.createSeries![0]
-    expect(input.agenda).toEqual([])
-    expect(input.festival.sessions).toMatchObject([{ date: '2026-10-31', time: '20:00', type: 'workshop', title: 'Class' }])
+    await tool('create_event').run(t, args('create_event', { ...party, weeks: 4, agenda: [{ time: '20:00', what: 'Class' }] }))
+    expect(calls.create![0].agenda).toEqual([])
+    expect(calls.create![0].festival.sessions).toMatchObject([{ date: '2026-10-31', time: '20:00', type: 'workshop', title: 'Class' }])
+    expect(calls.duplicate![0]).toEqual({ id: '11111111-1111-4111-8111-111111111111', weeks: 4 })
   })
 })

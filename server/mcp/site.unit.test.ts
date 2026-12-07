@@ -124,14 +124,14 @@ describe('MCP site tools', () => {
       { username: 'salsaschool', name: 'Salsa School', type: 'organizer', role: 'owner', hasSite: true, siteDomain: 'https://salsaschool.example' },
       { username: 'other', name: 'Other', type: 'artist', role: 'owner', hasSite: false, siteDomain: null },
     ] }) }
-    return { saved, t: { caller: { businessSite, business }, ctx: {}, origin: 'https://2026.wedance.vip' } as any }
+    return { saved, t: { caller: { businessSite, business, auth: { me: async () => ({ name: 'Ada', username: 'ada' }) } }, ctx: { scopes: ['business:read'] }, origin: 'https://2026.wedance.vip' } as any }
   }
 
-  it('my_profiles says which page has a website run on WeDance', async () => {
-    const r: any = await tool('my_profiles').run(fake().t, {})
-    expect(r[0].website).toMatchObject({ domain: 'https://salsaschool.example', managed_on_wedance: true })
-    expect(r[0]).not.toHaveProperty('hasSite')
-    expect(r[1].website).toBeNull()
+  it('me says which page has a website run on WeDance', async () => {
+    const r: any = await tool('me').run(fake().t, {})
+    expect(r.pages[0].website).toMatchObject({ domain: 'https://salsaschool.example', managed_on_wedance: true })
+    expect(r.pages[0]).not.toHaveProperty('hasSite')
+    expect(r.pages[1].website).toBeNull()
   })
 
   it('update_my_site is two-step and its preview shows the change', async () => {
