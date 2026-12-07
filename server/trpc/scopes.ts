@@ -99,6 +99,8 @@ export const PROCEDURE_SCOPES: Record<string, Scope | null> = {
   'businessPosts.list': 'business:read',
   'inquiries.forProfile': 'business:read',
   'businessTeam.team': 'business:read',
+  // Who an owner is about to add. Returns a name and handle, never an email.
+  'businessTeam.lookupToAdd': 'business:read',
   'festivalInsights.myFestivals': 'business:read',
   'festivalInsights.styleLevelMix': 'business:read',
   'artistInvites.get': 'business:read',
@@ -164,6 +166,12 @@ export const PROCEDURE_SCOPES: Record<string, Scope | null> = {
   'artistInvites.claim': 'business:publish',
   'businessTeam.decideJoin': 'business:publish',
   'businessTeam.setRole': 'business:publish',
+  // Email a one-time team link, or mint the shareable one. Web-only reads of
+  // pending addresses (pendingInvites) and accepting a link stay off this map.
+  'businessTeam.inviteByEmail': 'business:publish',
+  'businessTeam.inviteLink': 'business:publish',
+  'businessTeam.revokeInvite': 'business:publish',
+  'businessTeam.addMember': 'business:publish',
   'gigs.create': 'business:publish',
   'businessEvents.publishSeries': 'business:publish',
   // Cancelling emails everyone who signed up; undoing it changes a public page.

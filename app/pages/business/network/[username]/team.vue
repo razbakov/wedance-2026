@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { sizedImage, IMG } from '#shared/utils/image'
 /**
- * /business/network/<handle>/team — who manages this profile. Owners approve
- * join requests, change roles and titles, remove people, and see the history.
- * Everyone on the team can leave (except the last owner). WeDance admins can
- * release the page: everyone leaves, so its owner can claim it.
+ * /business/network/<handle>/team — who manages this profile. Owners invite by
+ * email, copy an invitation link, or add someone who already has an account.
+ * They also approve join requests, change roles and titles, remove people,
+ * and see the history. Everyone on the team can leave (except the last owner).
+ * WeDance admins can release the page: everyone leaves, so its owner can claim it.
  */
-import { Check, X, LogOut, Unlink } from 'lucide-vue-next'
+import { Check, X, LogOut, Unlink, Mail, Link2, UserPlus } from 'lucide-vue-next'
+import { TeamAddSchema, TeamInviteSchema, TeamLinkSchema } from '#shared/validation'
 
 definePageMeta({ layout: 'business' })
 
@@ -16,8 +18,11 @@ const username = computed(() => String(route.params.username))
 
 type Team = Awaited<ReturnType<typeof $trpc.businessTeam.team.query>>
 type History = Awaited<ReturnType<typeof $trpc.businessTeam.history.query>>
+type Invites = Awaited<ReturnType<typeof $trpc.businessTeam.pendingInvites.query>>
+type Lookup = Awaited<ReturnType<typeof $trpc.businessTeam.lookupToAdd.query>>
 const team = ref<Team | null>(null)
 const history = ref<History>([])
+const invites = ref<Invites>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
 const notice = ref<string | null>(null)
@@ -34,6 +39,7 @@ async function load() {
   try {
     team.value = await $trpc.businessTeam.team.query({ username: username.value })
     history.value = isOwner.value ? await $trpc.businessTeam.history.query({ username: username.value }) : []
+    invites.value = isOwner.value ? await $trpc.businessTeam.pendingInvites.query({ username: username.value }) : []
   } catch (e: any) {
     error.value = e?.message || 'Could not load the team.'
   } finally {
@@ -51,8 +57,10 @@ async function run(key: string, fn: () => Promise<unknown>, done: string) {
     await fn()
     notice.value = done
     await load()
+    return true
   } catch (e: any) {
     error.value = e?.message || 'That didn’t work.'
+    return false
   } finally {
     busy.value = null
   }
@@ -74,7 +82,80 @@ const remove = (m: Team['members'][number]) =>
   }, m.me ? 'You left the team.' : `${m.name} was removed.`)
 
 const roleOptions = [{ label: 'Owner — edits and manages the team', value: 'owner' }, { label: 'Editor — edits the profile and events', value: 'editor' }]
-const actionLabel: Record<string, string> = { created: 'created the profile', requested: 'asked for access', approved: 'approved', rejected: 'declined', role_changed: 'changed the role of', removed: 'removed', left: 'left', merged: 'merged pages:', unmerged: 'undid a merge:' }
+
+const invite = reactive({ email: '', role: 'editor' as 'owner' | 'editor', title: '' })
+const linkForm = reactive({ role: 'editor' as 'owner' | 'editor', title: '' })
+const add = reactive({ who: '', role: 'editor' as 'owner' | 'editor', title: '' })
+const { errors: inviteErrors, validate: validateInvite, reset: resetInvite, fieldAttrs: inviteAttrs } = useFormValidation(TeamInviteSchema, invite)
+const { errors: linkErrors, validate: validateLink, fieldAttrs: linkAttrs } = useFormValidation(TeamLinkSchema, linkForm)
+const { errors: addErrors, validate: validateAdd, reset: resetAdd, fieldAttrs: addAttrs } = useFormValidation(TeamAddSchema, add)
+const found = ref<Lookup | null>(null)
+
+const sendInvite = async () => {
+  const result = validateInvite()
+  if (!result.success) return
+  const ok = await run('invite', () => $trpc.businessTeam.inviteByEmail.mutate({
+    username: username.value, email: result.data.email, role: result.data.role, title: result.data.title ?? null,
+  }), 'Invite sent. They join from the link in the email.')
+  if (!ok) return
+  invite.email = ''
+  invite.title = ''
+  resetInvite()
+}
+
+const copyInviteLink = async () => {
+  const result = validateLink()
+  if (!result.success) return
+  busy.value = 'link'
+  error.value = null
+  notice.value = null
+  try {
+    const res = await $trpc.businessTeam.inviteLink.mutate({
+      username: username.value, role: result.data.role, title: result.data.title ?? null,
+    })
+    await navigator.clipboard.writeText(res.url)
+    notice.value = 'Invitation link copied. Anyone with it can join until you cancel it.'
+    await load()
+  } catch (e: any) {
+    error.value = e?.message || 'That didn’t work.'
+  } finally {
+    busy.value = null
+  }
+}
+
+const revokeInvite = (id: string) =>
+  run(id, () => $trpc.businessTeam.revokeInvite.mutate({ username: username.value, inviteId: id }), 'Invitation cancelled.')
+
+const findPerson = async () => {
+  const result = validateAdd()
+  if (!result.success) return
+  busy.value = 'find'
+  error.value = null
+  notice.value = null
+  found.value = null
+  try {
+    found.value = await $trpc.businessTeam.lookupToAdd.query({ username: username.value, who: result.data.who })
+  } catch (e: any) {
+    error.value = e?.message || 'That didn’t work.'
+  } finally {
+    busy.value = null
+  }
+}
+
+const addFound = async () => {
+  const hit = found.value
+  const result = validateAdd()
+  if (!hit?.found || hit.already || !result.success) return
+  const ok = await run('add', () => $trpc.businessTeam.addMember.mutate({
+    username: username.value, dancerId: hit.dancerId, role: result.data.role, title: result.data.title ?? null, via: hit.via,
+  }), `${hit.name} is on the team.`)
+  if (!ok) return
+  found.value = null
+  add.who = ''
+  add.title = ''
+  resetAdd()
+}
+const actionLabel: Record<string, string> = { created: 'created the profile', requested: 'asked for access', approved: 'approved', rejected: 'declined', role_changed: 'changed the role of', removed: 'removed', left: 'left', merged: 'merged pages:', unmerged: 'undid a merge:', added: 'added' }
 const fmt = (d: string | Date | null) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
 </script>
 
@@ -87,7 +168,7 @@ const fmt = (d: string | Date | null) => (d ? new Date(d).toLocaleDateString('en
       <AdminPageHeader
         :eyebrow="team.profile.name"
         title="Team"
-        description="Owners edit everything and manage the team. Editors edit the profile and events."
+        description="Owners edit everything, manage the team, and can invite someone or add them directly. Editors edit the profile and events."
         :back="{ to: `/business/network/${team.profile.username}`, label: team.profile.name }"
       />
 
@@ -111,6 +192,77 @@ const fmt = (d: string | Date | null) => (d ? new Date(d).toLocaleDateString('en
             </div>
           </div>
         </div>
+      </section>
+
+      <section v-if="isOwner" class="mt-6 rounded-2xl border bg-card p-4">
+        <h2 class="text-eyebrow font-bold uppercase tracking-[0.3em] text-secondary">Add someone</h2>
+        <p class="mt-2 text-sm text-muted-foreground">Invite them by email or a link, or add someone who already has a WeDance account. They don’t have to ask and wait.</p>
+
+        <form class="mt-4 grid gap-3" novalidate @submit.prevent="findPerson">
+          <h3 class="flex items-center gap-1.5 text-sm font-bold"><UserPlus class="size-4" aria-hidden="true" /> Add to team</h3>
+          <div class="flex flex-wrap items-start gap-2">
+            <Field id="add-who" label="Email or @handle" class="w-full sm:w-72" :error="addErrors.who">
+              <Input v-model="add.who" placeholder="alex@email.com or @handle" v-bind="addAttrs('who', 'add-who-error')" />
+            </Field>
+            <Field id="add-role" label="Role" class="w-full sm:w-72">
+              <Select v-model="add.role" :options="roleOptions" size="sm" />
+            </Field>
+            <Field id="add-title" label="Title (optional)" class="w-full sm:w-48" :error="addErrors.title">
+              <Input v-model="add.title" placeholder="Promoter" v-bind="addAttrs('title', 'add-title-error')" />
+            </Field>
+            <Button type="submit" variant="outline-pill" size="pill-sm" :loading="busy === 'find'">Find</Button>
+          </div>
+          <div v-if="found?.found" class="flex flex-wrap items-center gap-2 rounded-xl bg-muted p-3 text-sm">
+            <span class="font-bold">{{ found.name }}</span>
+            <span v-if="found.username" class="text-muted-foreground">@{{ found.username }}</span>
+            <span v-if="found.page" class="text-muted-foreground">· runs @{{ found.page.username }}</span>
+            <span v-if="found.already" class="text-muted-foreground">Already on the team.</span>
+            <Button v-else type="button" variant="pill" size="pill-sm" :loading="busy === 'add'" @click="addFound">Add to team</Button>
+          </div>
+          <p v-else-if="found && !found.found" class="text-sm text-muted-foreground">
+            <template v-if="found.reason === 'unclaimed'">@{{ found.page?.username }} has no account yet. Send them an email invite below.</template>
+            <template v-else>No one on WeDance with that email or @handle. Send an email invite below.</template>
+          </p>
+        </form>
+
+        <form class="mt-6 grid gap-3 border-t pt-4" novalidate @submit.prevent="sendInvite">
+          <h3 class="flex items-center gap-1.5 text-sm font-bold"><Mail class="size-4" aria-hidden="true" /> Invite by email</h3>
+          <div class="flex flex-wrap items-start gap-2">
+            <Field id="invite-email" label="Email" class="w-full sm:w-72" :error="inviteErrors.email">
+              <Input v-model="invite.email" type="email" placeholder="alex@email.com" v-bind="inviteAttrs('email', 'invite-email-error')" />
+            </Field>
+            <Field id="invite-role" label="Role" class="w-full sm:w-72">
+              <Select v-model="invite.role" :options="roleOptions" size="sm" />
+            </Field>
+            <Field id="invite-title" label="Title (optional)" class="w-full sm:w-48" :error="inviteErrors.title">
+              <Input v-model="invite.title" placeholder="Door" v-bind="inviteAttrs('title', 'invite-title-error')" />
+            </Field>
+            <Button type="submit" variant="pill" size="pill-sm" :loading="busy === 'invite'">Send invite</Button>
+          </div>
+        </form>
+
+        <form class="mt-6 grid gap-3 border-t pt-4" novalidate @submit.prevent="copyInviteLink">
+          <h3 class="flex items-center gap-1.5 text-sm font-bold"><Link2 class="size-4" aria-hidden="true" /> Invitation link</h3>
+          <p class="text-sm text-muted-foreground">Anyone with the link can join as the role you pick, for 14 days. Cancel it here when you want it to stop.</p>
+          <div class="flex flex-wrap items-start gap-2">
+            <Field id="link-role" label="Role" class="w-full sm:w-72">
+              <Select v-model="linkForm.role" :options="roleOptions" size="sm" />
+            </Field>
+            <Field id="link-title" label="Title (optional)" class="w-full sm:w-48" :error="linkErrors.title">
+              <Input v-model="linkForm.title" placeholder="Teacher" v-bind="linkAttrs('title', 'link-title-error')" />
+            </Field>
+            <Button type="submit" variant="outline-pill" size="pill-sm" :loading="busy === 'link'">Copy invitation link</Button>
+          </div>
+        </form>
+
+        <ul v-if="invites.length" class="mt-4 grid gap-2">
+          <li v-for="inv in invites" :key="inv.id" class="flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm">
+            <span class="font-bold">{{ inv.kind === 'link' ? 'Invitation link' : inv.email }}</span>
+            <span class="text-muted-foreground">{{ inv.role }}<template v-if="inv.title"> · {{ inv.title }}</template> · until {{ fmt(inv.expiresAt) }}</span>
+            <a :href="inv.url" class="font-bold underline">Open</a>
+            <Button variant="ghost" size="sm" :loading="busy === inv.id" @click="revokeInvite(inv.id)">Cancel</Button>
+          </li>
+        </ul>
       </section>
 
       <section class="mt-6">
@@ -146,8 +298,8 @@ const fmt = (d: string | Date | null) => (d ? new Date(d).toLocaleDateString('en
           </div>
         </div>
         <p v-if="ownerCount === 1 && team.members.some(m => m.me && m.role === 'owner')" class="mt-2 text-xs text-muted-foreground">You’re the only owner. Make someone else owner before you leave.</p>
-        <p class="mt-3 text-xs text-muted-foreground">
-          To add someone, send them this page’s link: <span class="font-mono">/@{{ team.profile.username }}</span> → “Join the team”. You’ll see their request here.
+        <p v-if="!isOwner" class="mt-3 text-xs text-muted-foreground">
+          To join a page you don’t run, open <span class="font-mono">/@{{ team.profile.username }}</span> and choose “Join the team”. An owner approves it.
         </p>
       </section>
 

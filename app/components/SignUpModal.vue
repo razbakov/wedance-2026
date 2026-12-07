@@ -48,6 +48,7 @@ const headlines: Record<string, string> = {
   booking: 'Make your WeDance account',
   connect: 'Sign in to connect the app',
   share_group: 'Join to share a local group',
+  team: 'Join to be on this team',
 }
 
 type Mode = 'login' | 'register' | 'recovery'
@@ -179,8 +180,9 @@ async function handleSubmit() {
         city: props.prefill?.city,
       })
       emit('update:open', false)
-      // New users go to onboarding (the intent picker). Existing users (login)
-      // never do.
+      // A team invite stays on the page so they can join. Everyone else goes
+      // to onboarding (the intent picker). Existing users (login) never do.
+      if (props.action === 'team') return
       await navigateTo('/onboarding')
     })
   } else {
