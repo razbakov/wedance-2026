@@ -332,7 +332,7 @@ describe.skipIf(!DATABASE_URL)('OAuth server (DB)', () => {
       const { t } = await tokensFor(ids.alex, ['me:read'])
       const auth = (await resolveAccessToken(db, t.access_token, RESOURCE))!
       const ctx: any = { db, dancerId: auth.dancerId, isAdmin: false, scopes: auth.scopes, grantedProfileIds: [], oauthGrantId: auth.grantId, oauthClientId: auth.clientId }
-      const res = await callTool(TOOL_BY_NAME.get('add_to_plan')!, { kind: 'event', id: 'x' }, { caller: appRouter.createCaller(ctx), ctx, origin: ORIGIN })
+      const res = await callTool(TOOL_BY_NAME.get('create_event')!, { profile: 'x', name: 'Night', type: 'Party', date: '2031-01-01', start_time: '20:00' }, { caller: appRouter.createCaller(ctx), ctx, origin: ORIGIN })
       expect(res.isError).toBe(true)
       expect(res.content[0]!.text).toMatch(/insufficient_scope/)
     })

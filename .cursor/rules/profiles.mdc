@@ -6,7 +6,7 @@ alwaysApply: false
 <!-- Generated from .claude/rules/profiles.md by scripts/ci/agent-context.ts. Edit the source, not this file. -->
 ## Duplicate profiles (#458)
 
-- **Merge:** Business → a page → "Duplicates" (`BusinessDuplicates.vue`) or MCP `merge_profiles` →
+- **Merge:** Business → a page → "Duplicates" (`BusinessDuplicates.vue`) →
   `business.merge` (owners of both pages, or admins). `server/utils/mergeProfiles.ts` `mergeProfile`
   moves every profile reference (`PROFILE_REFS` — a unit test fails when a new profile FK isn't listed;
   rows that would clash stay on the copy, nothing is deleted), handle refs (events venue/organizer/
@@ -31,7 +31,6 @@ alwaysApply: false
 
 An artist page keeps one home city (`city` / `city_slug`) and a list of other cities they play in:
 `profiles.service_areas` (`{ slug, name }[]`, migration 0081, `shared/utils/serviceAreas.ts`). They are listed in
-the home city and in each of those cities: `/cities/[city]/artists`, `entity.cityDirectory`, MCP `list_artists`,
+the home city and in each of those cities: `/cities/[city]/artists`, `entity.cityDirectory`, MCP `find_pages`,
 and the `/artists` city filter. Venues and organisers are not. The home city is not stored again in the list.
-Set it on Business → the page (artists only), or with `service_areas` on `update_business_profile` /
-`update_listed_profile`. A merge unions both lists and drops the kept page’s home city (`unionServiceAreas`).
+Set it on Business → the page (artists only). A merge unions both lists and drops the kept page’s home city (`unionServiceAreas`).
