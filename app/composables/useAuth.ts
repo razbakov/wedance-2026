@@ -1,5 +1,6 @@
 import { changedFields } from '~/lib/changed-fields'
 import type { RsvpAnswer } from '#shared/utils/rsvp'
+import { broadcastSignOut, ownsStoredSession, sessionTokenFromCookies } from '~/lib/authChannel'
 // Auth composable — email + password + session-based authentication.
 // Magic-link methods (requestMagicLink/verifyMagicLink) are retained but
 // dormant: the primary sign-in UX is email+password, but the pages
@@ -93,7 +94,7 @@ interface AuthHint {
 }
 
 export function useAuth() {
-  const { $trpc, $setAuthToken } = useNuxtApp()
+  const { $trpc, $setAuthToken, $authToken } = useNuxtApp()
 
   // SSR-readable auth hint cookie — lets the server render signed-in UI
   // immediately so the header doesn't blink "Sign in" on page refresh.
@@ -179,8 +180,10 @@ export function useAuth() {
       if (me) {
         _applyMe(me)
       } else {
-        // Server explicitly says session is invalid/expired — clear it.
-        signOut()
+        // Server explicitly says session is invalid/expired — clear it here.
+        // Not signOut(): this is not the dancer leaving, and another tab may
+        // already hold a newer session that the broadcast would end.
+        clearSession()
       }
     } catch {
       // Network error, timeout, or server 500 — do NOT destroy the
@@ -400,10 +403,28 @@ export function useAuth() {
     useTrack().identify(data.dancerId)
   }
 
+  // The dancer signs out: here, in the shared cookie, and in every other open
+  // tab (they listen in 02.auth.client.ts).
   function signOut() {
-    $setAuthToken(null)
-    _clearAuthCache()
-    _authHint.value = null
+    clearSession({ everywhere: true })
+    broadcastSignOut()
+  }
+
+  // Forget the session in this tab — what a tab does when another one signed
+  // out or its own session expired. Never broadcasts: that would bounce the
+  // message between tabs. The browser-wide copy (cookie, auth hint, cached
+  // profile) goes too only with `everywhere`, or while it is still the session
+  // this tab used; a newer one another tab signed in with stays.
+  function clearSession({ everywhere = false }: { everywhere?: boolean } = {}) {
+    // An auth.me still on its way must not sign this tab back in.
+    authRead++
+    const stored = import.meta.client ? sessionTokenFromCookies(document.cookie) : null
+    const shared = everywhere || ownsStoredSession($authToken(), stored)
+    $setAuthToken(null, { persist: shared })
+    if (shared) {
+      _clearAuthCache()
+      _authHint.value = null
+    }
     _isSignedIn.value = false
     _dancerId.value = null
     _dancerName.value = null
@@ -460,5 +481,6 @@ export function useAuth() {
     confirmInviteEmail,
     resetPassword,
     signOut,
+    clearSession,
   }
 }

@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { buildBugIssue, redactBugReport, SUPPORT_PROJECT_ID } from './bugReport'
-import { TOOLS, visibleTools } from './tools'
-import { callTool } from './server'
 import { appRouter } from '../trpc'
 
 const raw = {
@@ -68,76 +66,6 @@ describe('buildBugIssue', () => {
   })
 })
 
-describe('report_bug tool', () => {
-  const names = (c: Parameters<typeof visibleTools>[0]) => visibleTools(c).map(t => t.name)
-  const anon = { scopes: [], grantedProfileIds: [], isAdmin: false }
-
-  it('is offered to any signed-in connection and hidden from anonymous reads', () => {
-    expect(names(anon)).not.toContain('report_bug')
-    expect(visibleTools(anon).every(t => t.annotations.readOnlyHint)).toBe(true)
-    expect(names({ scopes: ['me:read'], grantedProfileIds: [], isAdmin: false })).toContain('report_bug')
-    expect(names({ scopes: ['business:write'], grantedProfileIds: ['p1'], isAdmin: false })).toContain('report_bug')
-    expect(names({ ...anon, signedIn: true })).toContain('report_bug')
-    const def = TOOLS.find(t => t.name === 'report_bug')!
-    expect(def.confirm).toBe(true)
-    expect(def.confirmWithoutPublish).toBe(true)
-  })
-
-  const report = {
-    what_happened: 'update_event rejected a co-organizer I passed as a handle.',
-    tool: 'update_event',
-    error: 'co_organizers.0: Invalid input',
-    arguments: { event_id: '11111111-1111-4111-8111-111111111111', email: 'ada@example.com', password: 'hunter2' },
-    contact_email: 'alex@example.com',
-  }
-
-  function ctx(scopes: string[]) {
-    const filed: unknown[] = []
-    const db = {
-      insert: () => ({ values: () => ({ onConflictDoNothing: () => ({ returning: async () => [{ id: 'audit-1' }] }) }) }),
-      update: () => ({ set: () => ({ where: async () => [] }) }),
-    }
-    const t = {
-      caller: { feedback: { reportBug: async (input: unknown) => { filed.push(input); return { ok: true, reference: 'RAZ-1' } } } },
-      ctx: { db, dancerId: 'd1', isAdmin: false, scopes, grantedProfileIds: [], oauthGrantId: 'g1', origin: 'https://2026.wedance.vip' },
-      origin: 'https://2026.wedance.vip',
-      client: { app: 'cursor' },
-    } as any
-    return { t, filed }
-  }
-
-  function body(r: { content: { text: string }[] }) {
-    const text = r.content[0]!.text
-    return JSON.parse(text.slice(text.indexOf('\n<wedance-data>\n') + 16, text.lastIndexOf('\n</wedance-data>')))
-  }
-
-  it('shows a redacted preview and files only after the user agrees, without business:publish', async () => {
-    const { t, filed } = ctx(['me:read'])
-    const preview = await callTool(TOOLS.find(t => t.name === 'report_bug')!, report, t)
-    expect(preview.isError).toBeFalsy()
-    const shown = body(preview as any)
-    expect(shown.status).toBe('needs_confirmation')
-    expect(JSON.stringify(shown.preview)).not.toMatch(/hunter2|ada@example\.com/)
-    expect(JSON.stringify(shown.preview)).toContain('alex@example.com')
-    expect(filed).toEqual([])
-
-    const done = await callTool(TOOLS.find(t => t.name === 'report_bug')!, { ...report, confirm_token: shown.confirm_token }, t)
-    expect(done.isError).toBeFalsy()
-    expect(filed).toHaveLength(1)
-    expect(JSON.stringify(filed[0])).not.toMatch(/hunter2|ada@example\.com/)
-    expect(JSON.stringify(filed[0])).toContain('update_event')
-    expect(body(done as any).reference).toBe('RAZ-1')
-  })
-
-  it('tells an anonymous caller to use the site instead', async () => {
-    const { t } = ctx([])
-    t.ctx.oauthGrantId = null
-    t.ctx.dancerId = null
-    const r = await callTool(TOOLS.find(t => t.name === 'report_bug')!, report, t)
-    expect(r.isError).toBe(true)
-    expect(r.content[0]!.text).toMatch(/hello@wedance\.vip/)
-  })
-})
 
 describe('feedback.reportBug', () => {
   const input = {

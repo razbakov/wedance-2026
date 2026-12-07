@@ -2,7 +2,7 @@
 import { sizedImage, IMG } from '#shared/utils/image'
 /**
  * SiteTabBar — the phone bottom tab bar plus its "Me" sheet. Used by
- * SiteHeader (dancing: Explore · Cities · My plan · Me), the Business
+ * SiteHeader (dancing: My plan · your city, or Cities · Explore · Me), the Business
  * layout (Home · Events · Network · Me) and the Admin layout (Home · Claims ·
  * Users · Me, the other admin sections in the Me sheet — app/lib/admin-nav.ts).
  * The Me sheet is identical on every side except its section links and its
@@ -14,6 +14,7 @@ import { sizedImage, IMG } from '#shared/utils/image'
 import { Compass, MapPin, CalendarDays, User, Home, UserSquare, LogOut, Globe, Contact } from 'lucide-vue-next'
 import type { NavMode } from '~/composables/useAccountNav'
 import { ADMIN_NAV, adminNavActive, type AdminBadges } from '~/lib/admin-nav'
+import { profileCityTab } from '~/lib/profileCityTab'
 
 const props = withDefaults(
   defineProps<{ mode: NavMode, adminBadges?: AdminBadges }>(),
@@ -21,6 +22,15 @@ const props = withDefaults(
 )
 
 const route = useRoute()
+const hydrated = useHydrated()
+const { city } = useAuth()
+const { options: cityOptions, status: cityOptionsStatus, load: loadCityOptions } = useCityOptions()
+// A profile city only replaces the directory once we know it is one real page.
+watch(
+  () => props.mode === 'dance' && hydrated.value && !!city.value,
+  (needed) => { if (needed) void loadCityOptions() },
+  { immediate: true },
+)
 const {
   appearsSignedIn, displayName, displayUsername, initial, photo, profileTo,
   accountLinks, switchLinks, switchAttention, handleSignOut,
@@ -54,11 +64,16 @@ const sectionLinks = computed(() => {
 // …or the Admin link waits on something while I'm on another side.
 const meDot = computed(() => switchAttention.value || sectionLinks.value.some(l => l.badge > 0))
 
+const citiesTab = computed(() => profileCityTab(
+  city.value,
+  cityOptions.value,
+  hydrated.value && cityOptionsStatus.value === 'ready',
+))
 const tabs = computed(() => props.mode === 'dance'
   ? [
-      { to: '/festivals', label: 'Explore', icon: Compass, active: route.path === '/' || EXPLORE_ROOTS.some(under) },
-      { to: '/cities', label: 'Cities', icon: MapPin, active: under('/cities') },
       { to: '/my-plan', label: 'My plan', icon: CalendarDays, active: under('/my-plan') || under('/my-year') },
+      { to: citiesTab.value.to, label: citiesTab.value.label, icon: MapPin, active: under('/cities') },
+      { to: '/festivals', label: 'Explore', icon: Compass, active: route.path === '/' || EXPLORE_ROOTS.some(under) },
     ]
   : props.mode === 'admin'
     ? ADMIN_NAV.filter(i => i.tab).map(i => ({
@@ -158,10 +173,11 @@ function askSignOut() {
         v-for="t in tabs"
         :key="t.to"
         :to="t.to"
-        class="relative flex flex-col items-center gap-0.5 text-[11px] font-semibold"
+        class="relative flex min-w-0 flex-col items-center gap-0.5 px-1 text-[11px] font-semibold"
         :class="t.active ? 'text-primary' : 'text-muted-foreground'"
       >
-        <component :is="t.icon" class="w-6 h-6" :stroke-width="t.active ? 2.4 : 1.8" />{{ t.label }}
+        <component :is="t.icon" class="w-6 h-6 shrink-0" :stroke-width="t.active ? 2.4 : 1.8" />
+        <span class="max-w-full truncate">{{ t.label }}</span>
         <span
           v-if="'badge' in t && t.badge && appearsSignedIn"
           class="absolute top-0 left-1/2 ml-2 bg-primary text-primary-foreground text-[10px] font-bold min-w-4 h-4 rounded-full grid place-items-center px-1"

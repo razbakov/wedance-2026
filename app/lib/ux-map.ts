@@ -95,7 +95,7 @@ const IT: [UxJourneyId, UxStageKey, string, string, UxStatus, string, string][] 
 ['C3','evaluate','Ask the locals, community groups','/cities/[city]','live','',''],
 ['C3','commit','+ My plan / Book my spot','/events/[id]','live','Book my spot is the sign-up (a class is one button, #605 #612). + My plan saves it without booking (#610). The organiser\'s poll is still partner / need a leader / need a follower; signed-out answers show as unconfirmed and survive sign-up.','RAZ-718 RAZ-731 #605 #610 #612'],
 ['C3','attend','Hangouts tonight','/my-plan','live','Event-linked hangouts.','P232 RAZ-439'],
-['C3','attend','Door check-in','/business/events/[id]/door','live','The organiser opens the door list on a phone, finds a guest (RSVP, Going!, ticket) and checks them in. The count shows on Who’s coming. The AI app has door_list and check_in.','RAZ-928'],
+['C3','attend','Door check-in','/business/events/[id]/door','live','The organiser opens the door list on a phone, finds a guest (RSVP, Going!, ticket) and checks them in. The count shows on Who’s coming.','RAZ-928'],
 ['C3','return','This week\'s socials','/my-plan','live','The nights and classes you added, on Today / Week / Month (#618).','P231 RAZ-907 #618'],
 ['C3','return','Reminders / new events from people I follow','','partial','Dancers do get email: a review the morning after (#632), a mutual dance friend (#636), and a cancellation or "it\'s on again" (#569 #575 #578). Nothing tells you when someone you follow announces a new event, and there is no push.','#632 #636 #569 #575 #578'],
 ['C3','return','City video vote · City Battle','/cities/[city]','live','',''],
