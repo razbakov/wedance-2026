@@ -243,11 +243,12 @@ export const PROFILE_REFS: { table: string; col: string; same?: string; notSelf?
   { table: 'instagram_connections', col: 'profile_id', same: 'true' },
   { table: 'follows', col: 'profile_id', same: 'x.dancer_id = t.dancer_id' },
   { table: 'profile_members', col: 'profile_id', same: 'x.dancer_id = t.dancer_id' },
+  // Team invites (RAZ-1106). One pending shareable link per page, and one pending
+  // email invite per address: that row stays on the copy when the kept page already has it.
+  { table: 'profile_team_invites', col: 'profile_id', same: `(x.kind = 'link' and t.kind = 'link' and x.status = 'pending' and t.status = 'pending') or (x.kind = 'email' and t.kind = 'email' and x.status = 'pending' and t.status = 'pending' and lower(x.email) = lower(t.email))` },
   { table: 'profile_claims', col: 'profile_id', same: 'x.dancer_id = t.dancer_id' },
   { table: 'profile_owner_suggestions', col: 'profile_id', same: 'x.dancer_id = t.dancer_id', idCol: 'dancer_id' },
   { table: 'profile_invites', col: 'profile_id', same: 'x.event_id = t.event_id' },
-  // Team invites (0082): one pending shareable link per page, and one pending email per address.
-  { table: 'profile_team_invites', col: 'profile_id', same: `(t.kind = 'link' and x.kind = 'link' and t.status = 'pending' and x.status = 'pending') or (t.kind = 'email' and x.kind = 'email' and t.status = 'pending' and x.status = 'pending' and lower(x.email) = lower(t.email))` },
   { table: 'tracked_links', col: 'profile_id', same: 'x.event_id = t.event_id' },
   { table: 'profile_suggestions', col: 'profile_id', same: `x.kind = t.kind and x.value = t.value and x.status = 'pending' and t.status = 'pending'` },
   { table: 'profile_contacts', col: 'profile_id', same: 'lower(x.email) = lower(t.email)' },
