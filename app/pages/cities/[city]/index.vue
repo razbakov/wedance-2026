@@ -516,6 +516,7 @@ watch([selectedStyle, selectedKind, selectedDate], ([style, kind, date]) => {
         <div class="absolute inset-0" style="background:linear-gradient(180deg, rgba(59,31,18,0.15) 0%, rgba(59,31,18,0.05) 40%, rgba(59,31,18,0.75) 100%);" />
 
         <div class="relative h-full max-w-4xl mx-auto px-4 flex flex-col justify-end pb-6">
+          <NuxtLink to="/cities" class="self-start mb-2 text-xs font-sans font-semibold text-white/90 underline underline-offset-2">All cities</NuxtLink>
           <div class="text-lg leading-none mb-1 font-hand text-wd-amber-100">
             — {{ city.eventCount }} weekly events
           </div>
@@ -553,6 +554,7 @@ watch([selectedStyle, selectedKind, selectedDate], ([style, kind, date]) => {
       </svg>
 
       <div class="relative max-w-4xl mx-auto px-4 pt-10 pb-6">
+        <NuxtLink to="/cities" class="inline-block mb-2 text-xs font-sans font-semibold text-secondary underline underline-offset-2">All cities</NuxtLink>
         <div class="text-lg leading-none mb-2" :style="{ fontFamily: 'var(--wd-font-hand)', color: accent }">
           — {{ city.eventCount }} weekly events
         </div>

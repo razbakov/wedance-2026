@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { neon } from '@neondatabase/serverless'
 import { drizzle } from 'drizzle-orm/neon-http'
-import { inArray } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import * as schema from '../../database/schema'
 import { appRouter } from '../index'
 
@@ -18,6 +18,8 @@ const admin = () => as(null, true)
 const tag = `team-${Date.now()}`
 const ids: Record<'javier' | 'alex' | 'impostor' | 'realOwner', string> = {} as any
 const handles: string[] = []
+const extraDancers: string[] = []
+const anon = () => appRouter.createCaller({ db, dancerId: null, isAdmin: false } as any)
 
 describe.skipIf(!DATABASE_URL)('businessTeam router', () => {
   beforeAll(async () => {
@@ -29,7 +31,7 @@ describe.skipIf(!DATABASE_URL)('businessTeam router', () => {
 
   afterAll(async () => {
     if (handles.length) await db.delete(schema.profiles).where(inArray(schema.profiles.username, handles))
-    await db.delete(schema.dancers).where(inArray(schema.dancers.id, Object.values(ids)))
+    await db.delete(schema.dancers).where(inArray(schema.dancers.id, [...Object.values(ids), ...extraDancers]))
   })
 
   it('join: owners approve, the new editor can edit but not manage the team', async () => {
@@ -280,5 +282,173 @@ describe.skipIf(!DATABASE_URL)('businessTeam router', () => {
     const [row] = await db.select({ reviewerNote: schema.profileClaims.reviewerNote })
       .from(schema.profileClaims).where(inArray(schema.profileClaims.id, [c.id]))
     expect(row.reviewerNote).toBe('We could not verify your identity from the evidence provided.')
+  })
+
+  // --- RAZ-1106: invite by email or link, and add someone who is already on WeDance ---
+
+  it('an owner invites by email; only that address can join, and only once', async () => {
+    const { username } = await as(ids.javier).business.create({ type: 'organizer', name: `${tag} Invite Org` })
+    handles.push(username)
+    const email = `${tag}-guest@test.local`
+
+    await expect(as(ids.alex).businessTeam.inviteByEmail({ username, email, role: 'editor' })).rejects.toThrow('Only owners')
+
+    const sent = await as(ids.javier).businessTeam.inviteByEmail({
+      username, email: `  ${email.toUpperCase()} `, role: 'editor', title: 'Door',
+    })
+    expect(sent.emailed).toBe(true)
+    expect(sent.hasAccount).toBe(false)
+    expect(sent.url).toContain('/join/')
+    const token = sent.url.split('/join/').pop()!
+
+    const pending = await as(ids.javier).businessTeam.pendingInvites({ username })
+    expect(pending).toEqual([expect.objectContaining({ kind: 'email', email, role: 'editor', title: 'Door' })])
+    expect(anon().businessTeam.previewInvite({ token })).resolves.toMatchObject({
+      state: 'open', role: 'editor', title: 'Door', profileUsername: username, kind: 'email',
+    })
+
+    await expect(as(ids.alex).businessTeam.acceptInvite({ token })).rejects.toThrow('different email')
+
+    const [guest] = await db.insert(schema.dancers).values({ email, name: 'guest' }).returning({ id: schema.dancers.id })
+    extraDancers.push(guest.id)
+    const joined = await as(guest.id).businessTeam.acceptInvite({ token })
+    expect(joined).toMatchObject({ already: false, username, role: 'editor' })
+    const team = await as(guest.id).businessTeam.team({ username })
+    expect(team.myRole).toBe('editor')
+    expect(team.members.find((m: any) => m.me)?.title).toBe('Door')
+    expect(await as(guest.id).businessTeam.acceptInvite({ token })).toMatchObject({ already: true, username })
+
+    await expect(as(ids.javier).businessTeam.inviteByEmail({ username, email, role: 'editor' })).rejects.toThrow('already on this team')
+  })
+
+  it('sending the same email invite again replaces the link', async () => {
+    const { username } = await as(ids.javier).business.create({ type: 'organizer', name: `${tag} Resend Org` })
+    handles.push(username)
+    const email = `${tag}-again@test.local`
+    const first = await as(ids.javier).businessTeam.inviteByEmail({ username, email, role: 'editor' })
+    const second = await as(ids.javier).businessTeam.inviteByEmail({ username, email, role: 'owner' })
+    expect(second.url).not.toBe(first.url)
+    const oldToken = first.url.split('/join/').pop()!
+    await expect(anon().businessTeam.previewInvite({ token: oldToken })).resolves.toMatchObject({ state: 'revoked' })
+    const pending = await as(ids.javier).businessTeam.pendingInvites({ username })
+    expect(pending).toHaveLength(1)
+    expect(pending[0]).toMatchObject({ email, role: 'owner' })
+  })
+
+  it('a shareable link lets several people join until the owner revokes it', async () => {
+    const { username } = await as(ids.javier).business.create({ type: 'organizer', name: `${tag} Link Org` })
+    handles.push(username)
+    await expect(as(ids.alex).businessTeam.inviteLink({ username, role: 'editor' })).rejects.toThrow('Only owners')
+
+    const link = await as(ids.javier).businessTeam.inviteLink({ username, role: 'editor', title: 'Teacher' })
+    const token = link.url.split('/join/').pop()!
+    expect(link.role).toBe('editor')
+
+    expect(await as(ids.alex).businessTeam.acceptInvite({ token })).toMatchObject({ already: false, role: 'editor' })
+    expect(await as(ids.realOwner).businessTeam.acceptInvite({ token })).toMatchObject({ already: false, role: 'editor' })
+    const team = await as(ids.javier).businessTeam.team({ username })
+    expect(team.members.map((m: any) => m.name).sort()).toEqual(['alex', 'javier', 'realOwner'])
+    expect(team.members.find((m: any) => m.name === 'alex')?.title).toBe('Teacher')
+    // The link is still open after two people use it.
+    expect(await anon().businessTeam.previewInvite({ token })).toMatchObject({ state: 'open', kind: 'link' })
+
+    const [row] = await as(ids.javier).businessTeam.pendingInvites({ username })
+    await as(ids.javier).businessTeam.revokeInvite({ username, inviteId: row.id })
+    await expect(as(ids.impostor).businessTeam.acceptInvite({ token })).rejects.toThrow('cancelled')
+    expect(await as(ids.javier).businessTeam.pendingInvites({ username })).toEqual([])
+  })
+
+  it('an expired invitation cannot be accepted', async () => {
+    const { username } = await as(ids.javier).business.create({ type: 'organizer', name: `${tag} Expired Org` })
+    handles.push(username)
+    const sent = await as(ids.javier).businessTeam.inviteByEmail({ username, email: `${tag}-late@test.local`, role: 'editor' })
+    const token = sent.url.split('/join/').pop()!
+    await db.update(schema.profileTeamInvites).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(schema.profileTeamInvites.token, token))
+    await expect(as(ids.alex).businessTeam.acceptInvite({ token })).rejects.toThrow('expired')
+    expect(await anon().businessTeam.previewInvite({ token })).toMatchObject({ state: 'expired' })
+  })
+
+  it('add to team puts an existing person on the team and clears their join request', async () => {
+    const { username } = await as(ids.javier).business.create({ type: 'organizer', name: `${tag} Add Org` })
+    handles.push(username)
+    await as(ids.alex).businessTeam.requestAccess({ username, kind: 'join', role: 'owner', message: 'Let me in' })
+    expect((await as(ids.javier).businessTeam.team({ username })).requests).toHaveLength(1)
+
+    await expect(as(ids.alex).businessTeam.addMember({ username, dancerId: ids.realOwner, role: 'editor' })).rejects.toThrow('Only owners')
+    const added = await as(ids.javier).businessTeam.addMember({ username, dancerId: ids.alex, role: 'editor', title: 'Resident DJ' })
+    expect(added).toMatchObject({ name: 'alex', role: 'editor' })
+
+    const team = await as(ids.javier).businessTeam.team({ username })
+    expect(team.requests).toEqual([])
+    expect(team.members.find((m: any) => m.name === 'alex')).toMatchObject({ role: 'editor', title: 'Resident DJ' })
+    await expect(as(ids.javier).businessTeam.addMember({ username, dancerId: ids.alex, role: 'owner' })).rejects.toThrow('already on this team')
+  })
+
+  it('lookup finds an account or the owner of an artist page, and never returns an email', async () => {
+    await db.update(schema.dancers).set({ username: `${tag}-alex` }).where(eq(schema.dancers.id, ids.alex))
+    const { username } = await as(ids.javier).business.create({ type: 'organizer', name: `${tag} Lookup Org` })
+    handles.push(username)
+    const artist = await as(ids.realOwner).business.create({ type: 'artist', name: `${tag} Lookup Artist` })
+    handles.push(artist.username)
+    const free = `${tag}-free-artist`
+    await db.insert(schema.profiles).values({ username: free, type: 'artist', name: `${tag} Unclaimed Artist` })
+    handles.push(free)
+
+    const byEmail = await as(ids.javier).businessTeam.lookupToAdd({ username, who: ` ${tag}-Alex@test.local ` })
+    expect(byEmail).toMatchObject({ found: true, dancerId: ids.alex, via: 'account', already: false })
+    expect(byEmail).not.toHaveProperty('email')
+
+    const byHandle = await as(ids.javier).businessTeam.lookupToAdd({ username, who: `@${tag}-alex` })
+    expect(byHandle).toMatchObject({ found: true, dancerId: ids.alex, via: 'account' })
+
+    const byArtist = await as(ids.javier).businessTeam.lookupToAdd({ username, who: artist.username })
+    expect(byArtist).toMatchObject({
+      found: true, dancerId: ids.realOwner, via: 'artist',
+      page: { username: artist.username, type: 'artist' },
+    })
+    expect(byArtist).not.toHaveProperty('email')
+
+    expect(await as(ids.javier).businessTeam.lookupToAdd({ username, who: free })).toMatchObject({
+      found: false, reason: 'unclaimed', page: { username: free },
+    })
+    expect(await as(ids.javier).businessTeam.lookupToAdd({ username, who: 'nobody-here-at-all' })).toEqual({ found: false, reason: 'unknown' })
+    await expect(as(ids.alex).businessTeam.lookupToAdd({ username, who: `${tag}-alex@test.local` })).rejects.toThrow('Only owners')
+  })
+
+  it('a shared link cannot grant owner access', async () => {
+    const { username } = await as(ids.javier).business.create({ type: 'organizer', name: `${tag} Editor Link` })
+    handles.push(username)
+    await expect(as(ids.javier).businessTeam.inviteLink({ username, role: 'owner' })).rejects.toThrow(/editor/)
+    const link = await as(ids.javier).businessTeam.inviteLink({ username, role: 'editor' })
+    expect(link.role).toBe('editor')
+  })
+
+  it('suggestions match a name or @handle as you type, and an email only when it is complete', async () => {
+    await db.update(schema.dancers).set({ username: `${tag}-sugg`, name: 'Sugg Artist' }).where(eq(schema.dancers.id, ids.alex))
+    const { username } = await as(ids.javier).business.create({ type: 'organizer', name: `${tag} Suggest Org` })
+    handles.push(username)
+    const artist = await as(ids.realOwner).business.create({ type: 'artist', name: `${tag} Suggest Artist` })
+    handles.push(artist.username)
+
+    const byHandle = await as(ids.javier).businessTeam.suggestToAdd({ username, q: `${tag}-sug` })
+    expect(byHandle.suggestions.some((s: any) => s.dancerId === ids.alex)).toBe(true)
+    expect(byHandle.suggestions.find((s: any) => s.dancerId === ids.alex)).not.toHaveProperty('email')
+
+    const byName = await as(ids.javier).businessTeam.suggestToAdd({ username, q: 'Sugg' })
+    expect(byName.suggestions.some((s: any) => s.dancerId === ids.alex || s.page?.username === artist.username)).toBe(true)
+
+    const byPage = await as(ids.javier).businessTeam.suggestToAdd({ username, q: artist.username })
+    expect(byPage.suggestions.some((s: any) => s.page?.username === artist.username && s.dancerId === ids.realOwner)).toBe(true)
+
+    const partialEmail = `${tag}-alex@`
+    const byPartial = await as(ids.javier).businessTeam.suggestToAdd({ username, q: partialEmail })
+    expect(byPartial.suggestions.some((s: any) => s.dancerId === ids.alex)).toBe(false)
+    expect(JSON.stringify(byPartial)).not.toContain('@test.local')
+
+    const byEmail = await as(ids.javier).businessTeam.suggestToAdd({ username, q: ` ${tag}-Alex@test.local ` })
+    expect(byEmail.suggestions).toEqual([expect.objectContaining({ dancerId: ids.alex, already: false })])
+    expect(JSON.stringify(byEmail)).not.toMatch(/@test\.local/i)
+
+    await expect(as(ids.alex).businessTeam.suggestToAdd({ username, q: 'Sugg' })).rejects.toThrow('Only owners')
   })
 })

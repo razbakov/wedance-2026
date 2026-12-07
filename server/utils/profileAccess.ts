@@ -44,7 +44,7 @@ export async function notManagedError(db: Db, p: { id: string; username: string;
     code: 'FORBIDDEN',
     message: m || p.claimed
       ? `You don’t manage this profile. Someone else runs @${p.username}, so reconnecting won’t help: ask its team to add you, or suggest changes from your event.`
-      : `You don’t manage this profile. Nobody has claimed @${p.username} yet: if you added it or it’s on one of your events, complete it (in a connected app: update_listed_profile); otherwise claim it on WeDance.`,
+      : `You don’t manage this profile. Nobody has claimed @${p.username} yet: if you added it or it’s on one of your events, complete it on that page on WeDance; otherwise claim it on WeDance.`,
   })
 }
 
@@ -128,7 +128,7 @@ export async function logAccess(db: Db, entry: {
   profileId: string
   actorId: string | null
   subjectId?: string | null
-  action: 'created' | 'requested' | 'approved' | 'rejected' | 'role_changed' | 'removed' | 'left' | 'merged' | 'unmerged' | 'renamed'
+  action: 'created' | 'requested' | 'approved' | 'rejected' | 'role_changed' | 'removed' | 'left' | 'merged' | 'unmerged' | 'renamed' | 'added'
   role?: string | null
   note?: string | null
 }) {
