@@ -49,6 +49,11 @@ describe('dynamic tool list', () => {
     expect(TOOLS.some(t => t.scopes.includes('admin'))).toBe(false)
     expect(names({ scopes: ['admin'], grantedProfileIds: [], isAdmin: true })).toEqual(names(anon))
   })
+  it('event tools that read Instagram say so, and editing one says it overwrites', () => {
+    const hints = (name: string) => TOOLS.find(t => t.name === name)!.annotations
+    expect(hints('create_event')).toMatchObject({ openWorldHint: true, destructiveHint: false })
+    expect(hints('update_event')).toMatchObject({ openWorldHint: true, destructiveHint: true })
+  })
   it('no wave tools in v1, every tool annotated, publish tools are two-step', () => {
     expect(TOOLS.some(t => /wave/i.test(t.name))).toBe(false)
     for (const t of TOOLS) {
