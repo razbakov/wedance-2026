@@ -40,8 +40,7 @@ coordinates, Directions, one row per hint, then "About the venue". No hints = no
 directions. The event's own practical info is not in the venue card: it's on Overview → "Good to know" (`EventGoodToKnow`). Edited by the venue's team and admins (Business → the venue
 → "Getting there & house rules", `business.update` `venueInfo`), by the organiser of an event at an UNCLAIMED venue (the
 event editor's Where step, `BusinessEventVenueHints` → `listedProfiles.venueInfo` / `saveVenueInfo`, same rule as
-`requireListedEditor`), and by connected apps (`venue_info` on `update_listed_profile`, `add_venue`,
-`update_business_profile`). Only the parts given change; null clears a part. The v3 sync never writes it.
+`requireListedEditor`). A connected app does not edit these hints. Only the parts given change; null clears a part. The v3 sync never writes it.
 
 
 ## Signing up for a class (RAZ-995)
@@ -106,12 +105,12 @@ editor's panel is that same return.
 
 ## Door check-in (RAZ-928)
 
-Business → event → **Door** (`/business/events/[id]/door`), built for a phone: search by name, then one tap. The list is who is actually coming — an RSVP other than “next time” (a signed-out guest keeps the name they typed), Going!, a ticket, and a festival pass when the event is that festival. `attendance.checkIn` writes `attendances.checked_in_at` (a signed-out RSVP is `event_rsvps.checked_in_at` until the magic link confirms it, then the tick moves onto the attendance). Doing it again changes nothing; Undo clears the tick and leaves the ticket or Going! row. Who’s coming shows “N checked in”. The AI app uses `door_list` and `check_in` (names only, nothing is sent). Emails and phones stay in Contacts.
+Business → event → **Door** (`/business/events/[id]/door`), built for a phone: search by name, then one tap. The list is who is actually coming — an RSVP other than “next time” (a signed-out guest keeps the name they typed), Going!, a ticket, and a festival pass when the event is that festival. `attendance.checkIn` writes `attendances.checked_in_at` (a signed-out RSVP is `event_rsvps.checked_in_at` until the magic link confirms it, then the tick moves onto the attendance). Doing it again changes nothing; Undo clears the tick and leaves the ticket or Going! row. Who’s coming shows “N checked in”. A connected app does not check people in. Emails and phones stay in Contacts.
 
 ## Cancelling an event (RAZ-948)
 
 Business → event → **Cancel** (or Business → Events: tick events → cancel them at once), MCP
-`cancel_event` (preview with how many people will be emailed → `confirm_token`; `undo`). `businessEvents.cancel`
+`publish_event` with `cancel` (preview with how many people will be emailed → `confirm_token`; `undo` takes it back). `businessEvents.cancel`
 sets `events.cancelled_at` / `cancel_reason` / `cancelled_by` (0068); the event stays published and listed, crossed
 out with the reason on `/events/[id]`, the city page and `/@handle`, and in the profile feed
 (`/api/profiles/<u>/site` and `/events`: `cancelled`, `cancelReason` — contract `SiteEvent` in
@@ -127,7 +126,7 @@ Only published, not-yet-over events can be cancelled.
 
 **It's on again (RAZ-969):** the editor's "It's on again" (`BusinessUncancelEvent`) first asks
 `businessEvents.uncancelPreview` how many people got the cancellation email, then offers "On again + email N people"
-or "Just remove the mark" → `businessEvents.uncancel({ notify })`. MCP `cancel_event` with `undo` previews the same
+or "Just remove the mark" → `businessEvents.uncancel({ notify })`. MCP `publish_event` with `undo` previews the same
 count (`email_people`, default true). Recipients = `backOnRecipients`: `signupsOf` now, minus the canceller and the
 person undoing it; nobody once the event is over. Email: `sendEventBackOnEmail` ("Good news, it's on again"; ticket
 holders are asked to check with the organiser if they already asked for a refund). Nobody is emailed without the

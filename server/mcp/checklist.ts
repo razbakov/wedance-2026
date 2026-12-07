@@ -35,15 +35,15 @@ export function setupChecklist(e: ChecklistEvent, programme: ChecklistSession[],
     out.push({
       item: e.venueName ? 'Venue is not a WeDance page' : 'No venue',
       ...(e.venueName ? { detail: e.venueName } : {}),
-      tool: 'find_lineup (type venue) / suggest_venues → add_venue → update_event venue_handle',
-      hint: 'Search the venue; if it isn’t on WeDance, create it with add_venue (name, address, city, Instagram if known), then set venue_handle.',
+      tool: 'update_event venue_name / venue_address / venue_handle',
+      hint: 'Pass the venue name and address (WeDance finds or adds the page), or a venue_handle.',
     })
   }
   if (gaps.has('lineup')) {
     out.push({
       item: 'No line-up',
-      tool: 'find_lineup (type artist) → add_profile_from_instagram → update_event programme',
-      hint: 'Take the artists/DJs/performers from the announcement and the organiser’s Instagram. If you find no names, ask the user who performs: don’t leave it empty silently.',
+      tool: 'update_event artists',
+      hint: 'Pass artists as @handles, names, or Instagram profile links. If you find no names, ask the user who performs: don’t leave it empty silently.',
     })
   }
   // Doors open names nobody. A break is not its own type, so it is still asked when saved as something else.
@@ -66,8 +66,8 @@ export function setupChecklist(e: ChecklistEvent, programme: ChecklistSession[],
     })
   } else if (!festival && f && !f.kept && !f.ready) {
     out.push(f.painting
-      ? { item: 'Flyer is still painting', tool: 'flyer_status', hint: 'Poll flyer_status with the batch_id every 20–30 s, then show the flyer to the user.' }
-      : { item: 'No flyer yet', tool: 'flyer_options → make_flyer → flyer_status', hint: 'Fill venue and line-up first (the flyer uses them), then paint one and show it to the user.' })
+      ? { item: 'Flyer is still painting', tool: 'make_flyer', hint: 'Call make_flyer again with the batch_id, then show the flyer to the user.' }
+      : { item: 'No flyer yet', tool: 'make_flyer', hint: 'Fill venue and line-up first (the flyer uses them), then make_flyer and show it to the user.' })
   }
   if (gaps.has('ticket')) {
     out.push({ item: 'No ticket or registration link', tool: 'update_event ticket_url / price', hint: 'Set ticket_url to the ticket or sign-up form link from the announcement; if it’s free, say so in price.' })
@@ -97,6 +97,6 @@ export function setupChecklist(e: ChecklistEvent, programme: ChecklistSession[],
 export function setupNext(missing: SetupItem[], festival = false): string {
   const show = festival || missing.some(m => m.item === 'No content plan yet') ? 'the content plan' : 'the flyer'
   return missing.length
-    ? `It is a draft. Work through "missing" in order without waiting to be asked, then show the user the event (get_my_event) and ${show}. Call publish_event only when the user says so.`
-    : `It is a draft with everything in place. Show it to the user (get_my_event, ${show}) and call publish_event only when they say so.`
+    ? `It is a draft. Work through "missing" in order without waiting to be asked, then show the user the event (my_events with the event id) and ${show}. Call publish_event only when the user says so.`
+    : `It is a draft with everything in place. Show it to the user (my_events with the event id, ${show}) and call publish_event only when they say so.`
 }

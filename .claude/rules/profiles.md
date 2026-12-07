@@ -9,7 +9,7 @@ paths:
 
 ## Duplicate profiles (#458)
 
-- **Merge:** Business → a page → "Duplicates" (`BusinessDuplicates.vue`) or MCP `merge_profiles` →
+- **Merge:** Business → a page → "Duplicates" (`BusinessDuplicates.vue`) →
   `business.merge` (owners of both pages, or admins). `server/utils/mergeProfiles.ts` `mergeProfile`
   moves every profile reference (`PROFILE_REFS` — a unit test fails when a new profile FK isn't listed;
   rows that would clash stay on the copy, nothing is deleted), handle refs (events venue/organizer/

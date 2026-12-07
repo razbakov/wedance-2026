@@ -60,10 +60,8 @@ const inspector = `npx @modelcontextprotocol/inspector --cli https://2026.wedanc
         <li><strong class="text-foreground">Enforced in tRPC, not only here.</strong> Each procedure declares its scope (<code class="font-mono text-[13px]">server/trpc/scopes.ts</code>, default deny), and the profile helpers check the granted pages.</li>
         <li><strong class="text-foreground">Two-step publishing.</strong> Tools marked “confirm” return a preview and a <code class="font-mono text-[13px]">confirm_token</code> (10 minutes, single use, bound to the connection, the tool and the arguments). Call again with it after the user agrees.</li>
         <li><strong class="text-foreground">User text is data.</strong> Free text written by people comes as <code class="font-mono text-[13px]">{"untrusted_text": …}</code> inside a <code class="font-mono text-[13px]">&lt;wedance-data&gt;</code> block.</li>
-        <li><strong class="text-foreground">No payments.</strong> Ticket tools return a Stripe checkout link the person opens.</li>
-        <li><strong class="text-foreground">Async flyers.</strong> make_flyer, flyer_variants and fix_flyer return a batch_id; poll flyer_status. promo_kit paints the first flyer of an event only when it has none.</li>
-        <li><strong class="text-foreground">Tracked links.</strong> my_link gives a promoter page one link per event (<code class="font-mono text-[13px]">?via=&lt;code&gt;</code>, QR at <code class="font-mono text-[13px]">/api/qr/&lt;code&gt;.svg</code>). Visits, sign-ups, plan adds and tickets through it show in my_results and, for the organizer, event_link_results.</li>
-        <li><strong class="text-foreground">Attendees respect privacy.</strong> attendees counts everyone but names only dancers who made their going public; never emails.</li>
+        <li><strong class="text-foreground">Flyers.</strong> make_flyer starts one, or checks it when you pass the batch_id it returned. A festival is a content plan: plan_posts drafts the posts, and make_flyer paints one of them when you pass its post_id.</li>
+        <li><strong class="text-foreground">The website does the rest.</strong> My plan, tickets, the team, the door, inbox, and claiming a page stay on WeDance. A connected app does not email anyone.</li>
         <li><strong class="text-foreground">Audited and rate limited.</strong> Every call is logged (input hash, never the input) and limited per connection; anonymous calls per IP.</li>
       </ul>
     </DesignSection>

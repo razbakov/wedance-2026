@@ -9,6 +9,7 @@ import { mcpCaller } from './caller'
 import { useDb } from '../utils/db'
 import { listingFrom, visibleTools } from './tools'
 import { listedTools, readListedTools, recordListedTools, rpcMethods } from './version'
+import { loadSessionAccount } from './sessionCard'
 
 /**
  * Streamable HTTP for MCP, stateless (each POST is answered on its own, as a
@@ -40,7 +41,10 @@ async function serve(event: H3Event, req: Request, ctx: Context, origin: string)
     const now = listedTools(visibleTools(listingFrom(ctx, caller.app)))
     event.waitUntil(recordListedTools(ctx.db, grantId, now, previous))
   }
-  const server = buildMcpServer(ctx, origin, caller, previous)
+  // Instructions are delivered on initialize, and ChatGPT keeps them until the
+  // connector is refreshed. Tool calls skip the account read.
+  const account = methods.includes('initialize') ? await loadSessionAccount(ctx) : null
+  const server = buildMcpServer(ctx, origin, caller, previous, account)
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
   try {
     await server.connect(transport)
