@@ -19,7 +19,7 @@ Empty fields only; claimed/managed pages are never written (except the dancer's 
 
 - Code: `server/utils/instagram/apify.ts` (generic `runActor(actorId, input)` + `fetchInstagramProfiles`,
   per-handle cache — reuse it for post imports), `server/utils/instagram/profileImport.ts`
-  (fill rules, batching), `server/utils/rehostImage.ts` (Cloudinary, shared with `update_listed_profile`).
+  (fill rules, batching), `server/utils/rehostImage.ts` (Cloudinary, shared with `listedProfiles.update`).
 - **Env:** `APIFY_TOKEN` (Vercel production). Unset = silent no-op (logged once). Actor:
   `apify~instagram-profile-scraper` via `run-sync-get-dataset-items`.
 - **Backfill:** `bun scripts/backfill-instagram-profiles.ts` (lists candidates) → `--fetch` (calls
@@ -28,7 +28,7 @@ Empty fields only; claimed/managed pages are never written (except the dancer's 
 
 ## Event from an Instagram post (#453)
 
-Paste the link of an organiser's post or reel → a complete DRAFT: MCP `import_from_instagram` and the
+Paste the link of an organiser's post or reel → a complete DRAFT: MCP `create_event` (`post`) and the
 "I have a post" start on `/business/events/new`, both → `eventImport.fromInstagram`
 (`server/trpc/routers/eventImport.ts`). Post via Apify `apify~instagram-scraper`
 (`server/utils/instagram/post.ts`, `APIFY_TOKEN`) → Gemini reads the caption into fields

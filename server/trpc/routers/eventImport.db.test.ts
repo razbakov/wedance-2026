@@ -107,14 +107,14 @@ describe.skipIf(!DATABASE_URL)('import an event from an Instagram post (#453)', 
     expect(fetchPost).not.toHaveBeenCalled()
   })
 
-  it('MCP import_from_instagram: a page link points to add_profile_from_instagram; a post returns the draft and its checklist', async () => {
-    const tool = TOOLS.find(t => t.name === 'import_from_instagram')!
+  it('MCP create_event with a post: a page link is refused; a post returns the draft and its checklist', async () => {
+    const tool = TOOLS.find(t => t.name === 'create_event')!
     const t = { caller: caller(), ctx: {}, origin: 'https://x' } as any
-    const page: any = await tool.run(t, z.object(tool.input).parse({ url: 'instagram.com/galerieheinzgalinski' }))
+    const page: any = await tool.run(t, z.object(tool.input).parse({ post: 'instagram.com/galerieheinzgalinski' }))
     expect(page.created).toBe(false)
-    expect(page.error).toMatch(/add_profile_from_instagram/)
+    expect(page.error).toMatch(/not to a post/)
     await db.update(schema.events).set({ archived: true }).where(sql`${schema.events.sourceRef}->'instagram'->>'code' = 'DQbfestHw31'`)
-    const r: any = await tool.run(t, z.object(tool.input).parse({ url: URL_ }))
+    const r: any = await tool.run(t, z.object(tool.input).parse({ post: URL_ }))
     expect(r).toMatchObject({ created: true, published: false, editor: `https://x/business/events/${r.id}` })
     expect(r.imported).toMatchObject({ name: { untrusted_text: 'HALLOWEEN at B-FEST Boutique' }, date: '2026-10-31', venue: '@galerieheinzgalinski', price: { untrusted_text: '€15+' }, cover: true })
     expect(r.imported.lineup).toHaveLength(10)

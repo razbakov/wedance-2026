@@ -220,6 +220,39 @@ export async function sendInfoRequiredEmail(params: {
 }
 
 /**
+ * Business mode: an owner invited this address onto a page's team. The link
+ * works once, only for this address. Logged instead of sent when Resend isn't
+ * configured (local dev, tests).
+ */
+export async function sendTeamInviteEmail(params: {
+  to: string
+  inviterName: string
+  profileName: string
+  role: 'owner' | 'editor'
+  link: string
+}) {
+  let config: { resendApiKey?: string; resendFromEmail?: string } = {}
+  try { config = useRuntimeConfig() } catch { /* no Nuxt runtime (tests) */ }
+  const roleLabel = params.role === 'owner' ? 'an owner' : 'an editor'
+  const subject = `${params.inviterName} invited you to ${params.profileName} on WeDance`
+  if (!config.resendApiKey) {
+    console.log(`\n✉️  ${params.to}: ${subject} → ${params.link}\n`)
+    return
+  }
+  await getResend().emails.send({
+    from: config.resendFromEmail || 'WeDance <noreply@wedance.vip>',
+    to: params.to,
+    subject,
+    html: `<div style="font-family: sans-serif; max-width: 420px; margin: 0 auto; padding: 20px;">
+      <h2 style="color: #333;">You’re invited</h2>
+      <p><strong>${escapeHtml(params.inviterName)}</strong> invited you to join <strong>${escapeHtml(params.profileName)}</strong> on WeDance as ${roleLabel}.</p>
+      <a href="${params.link}" style="display: inline-block; background: #000; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold;">Join the team</a>
+      <p style="color: #888; font-size: 13px; margin-top: 20px;">The link works once, for 14 days, and only for this email address. If you weren’t expecting it, ignore it.</p>
+    </div>`,
+  })
+}
+
+/**
  * Business mode: an organizer asked a page someone runs on WeDance — an artist
  * to confirm they're in a line-up, or a venue to host an event. Sent to the
  * page's team when the organizer clicks "Email them". Logged in local dev.
