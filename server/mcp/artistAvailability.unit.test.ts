@@ -26,9 +26,9 @@ describe('set_artist_availability', () => {
   })
 })
 
-describe('get_profile artist availability', () => {
+describe('find_pages artist availability', () => {
   it('attaches published windows for an artist and skips them for a venue', async () => {
-    const def = tool('get_profile')
+    const def = tool('find_pages')
     const artistCalls: unknown[] = []
     const artist = {
       caller: {

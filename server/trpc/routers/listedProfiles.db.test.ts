@@ -8,8 +8,7 @@ import { appRouter } from '..'
 import { registerClient, resolveClient } from '../../oauth/clients'
 import { validateAuthorizeRequest, approveConsent, consentToken } from '../../oauth/authorize'
 import { exchangeCode, resolveAccessToken } from '../../oauth/tokens'
-import { callTool } from '../../mcp/server'
-import { TOOL_BY_NAME } from '../../mcp/tools'
+import { visibleTools } from '../../mcp/tools'
 
 // #454: an unclaimed page the user added through the app (or that is on one of
 // their events) can be completed through the app; claimed pages can't, and
@@ -51,11 +50,6 @@ async function connect(dancerId: string, scopes: string[], profileIds: string[])
   }
 }
 const SCOPES = ['business:read', 'business:write', 'business:publish']
-const json = (r: any) => {
-  const text = r.content[0].text as string
-  return JSON.parse(text.slice(text.indexOf('<wedance-data>') + 15, text.lastIndexOf('</wedance-data>')))
-}
-const tool = (name: string) => TOOL_BY_NAME.get(name)!
 const web = (dancerId: string) => appRouter.createCaller({ db, dancerId, isAdmin: false } as any)
 const row = async (username: string) => (await db.select().from(schema.profiles).where(eq(schema.profiles.username, username)))[0]
 
@@ -85,11 +79,11 @@ describe.skipIf(!DATABASE_URL)('completing unclaimed pages through the app (#454
     miaApp = await connect(ids.mia, SCOPES, [pages.miaOrg.id])
     samApp = await connect(ids.sam, SCOPES, [pages.samOrg.id])
 
-    const v = json(await callTool(tool('add_venue'), { name: `${tag} Galerie`, address: 'Somewhere 1', city: `${tag} town` }, await alexApp()))
-    venue = v.venue_handle
+    const v = await (await alexApp()).caller.businessEvents.addVenue({ name: `${tag} Galerie`, address: 'Somewhere 1', city: `${tag} town` })
+    venue = v.username
     madeHandles.push(venue)
     await db.update(schema.profiles).set({ city: null, citySlug: null, address: null }).where(eq(schema.profiles.username, venue))
-    const a = json(await callTool(tool('add_profile_from_instagram'), { instagram: `@${ig}_dj`, type: 'artist' }, await alexApp()))
+    const a = await (await alexApp()).caller.businessEvents.addFromInstagram({ instagram: `@${ig}_dj`, type: 'artist' })
     artist = a.username
     madeHandles.push(artist)
     // Mia hosts an event with Alex's artist in the line-up and Alex's venue as its venue.
@@ -105,24 +99,20 @@ describe.skipIf(!DATABASE_URL)('completing unclaimed pages through the app (#454
     await db.delete(schema.dancers).where(inArray(schema.dancers.id, Object.values(ids)))
   })
 
-  it('lists update_listed_profile for a business:write connection', async () => {
-    const { visibleTools } = await import('../../mcp/tools')
-    const names = visibleTools({ scopes: ['business:write'], grantedProfileIds: [pages.alexOrg.id], isAdmin: false }).map(t => t.name)
-    expect(names).toContain('update_listed_profile')
-    expect(visibleTools({ scopes: ['business:read'], grantedProfileIds: [pages.alexOrg.id], isAdmin: false }).map(t => t.name)).not.toContain('update_listed_profile')
+  it('a connected app is not given a tool to edit an unclaimed page', () => {
+    const names = visibleTools({ scopes: ['business:write', 'business:publish'], grantedProfileIds: [pages.alexOrg.id], isAdmin: false }).map(t => t.name)
+    expect(names).not.toContain('update_listed_profile')
+    expect(names).not.toContain('update_business_profile')
   })
 
   it('the user who added a venue completes it: address, city (resolved like add_venue), socials, styles, photo re-hosted', async () => {
     await db.update(schema.profiles).set({ socials: [{ platform: 'instagram', url: 'https://www.instagram.com/old/' }, { platform: 'website', url: 'https://old.example' }] }).where(eq(schema.profiles.username, venue))
-    const r = await callTool(tool('update_listed_profile'), {
-      handle: `@${venue}`, address: 'Heinz-Galinski-Straße 13', city: 'Berlin', bio: 'Gallery that hosts socials.', styles: ['Salsa'],
+    const r = await (await alexApp()).caller.listedProfiles.update({
+      username: `@${venue}`, address: 'Heinz-Galinski-Straße 13', city: 'Berlin', bio: 'Gallery that hosts socials.', styles: ['Salsa'],
       socials: [{ platform: 'Instagram', url: 'https://www.instagram.com/galerieheinzgalinski/' }, { platform: 'website', url: '' }],
       photo: 'https://scontent.cdninstagram.com/v/t51/abc.jpg?oe=EXPIRES',
-    }, await alexApp())
-    expect(r.isError).toBeFalsy()
-    const out = json(r)
-    expect(out.saved).toBe(true)
-    expect(out.url).toBe(`${ORIGIN}/@${venue}`)
+    })
+    expect(r.saved).toBe(true)
     const p = await row(venue)
     expect(p.address).toBe('Heinz-Galinski-Straße 13')
     expect(p.city).toBe('Berlin')
@@ -143,18 +133,14 @@ describe.skipIf(!DATABASE_URL)('completing unclaimed pages through the app (#454
   })
 
   it('the owner of an event the page is on completes it (artist in the line-up, venue of the event)', async () => {
-    const r = await callTool(tool('update_listed_profile'), { handle: artist, name: 'DJ Fuego', styles: ['Bachata'] }, await miaApp())
-    expect(r.isError).toBeFalsy()
+    await (await miaApp()).caller.listedProfiles.update({ username: artist, name: 'DJ Fuego', styles: ['Bachata'] })
     expect((await row(artist)).name).toBe('DJ Fuego')
     await (await miaApp()).caller.listedProfiles.update({ username: venue, name: `${tag} Galerie Heinz` })
     expect((await row(venue)).name).toBe(`${tag} Galerie Heinz`)
   })
 
   it('refuses a stranger: not the adder, not on their events', async () => {
-    const r = await callTool(tool('update_listed_profile'), { handle: artist, bio: 'hijack' }, await samApp())
-    expect(r.isError).toBe(true)
-    expect(r.content[0]!.text).toMatch(/only if you added it/)
-    expect(r.content[0]!.text).not.toMatch(/reconnect/i)
+    await expect((await samApp()).caller.listedProfiles.update({ username: artist, bio: 'hijack' })).rejects.toThrow(/only if you added it/)
     await expect(web(ids.sam).listedProfiles.update({ username: venue, bio: 'hijack' })).rejects.toThrow(/only if you added it/)
     expect((await row(artist)).bio).toBe('Munich DJ')
   })
@@ -162,14 +148,12 @@ describe.skipIf(!DATABASE_URL)('completing unclaimed pages through the app (#454
   it('refuses a claimed page: the owner edits it', async () => {
     // Mia's own page is claimed (she runs it). Alex has it on nothing, Mia runs it.
     await expect((await alexApp()).caller.listedProfiles.update({ username: pages.miaOrg.username, bio: 'x' })).rejects.toThrow(/is claimed: the owner edits this page/)
-    await expect((await miaApp()).caller.listedProfiles.update({ username: pages.miaOrg.username, bio: 'x' })).rejects.toThrow(/You run @.*update_business_profile/)
+    await expect((await miaApp()).caller.listedProfiles.update({ username: pages.miaOrg.username, bio: 'x' })).rejects.toThrow(/You run @.*\/business\/network\//)
     // A page Alex added that someone has since claimed: Alex can't any more, even though he added it.
     const [p] = await db.select({ id: schema.profiles.id }).from(schema.profiles).where(eq(schema.profiles.username, artist))
     await db.insert(schema.profileMembers).values({ profileId: p.id, dancerId: ids.sam, role: 'owner' })
     await db.update(schema.profiles).set({ claimed: true }).where(eq(schema.profiles.id, p.id))
-    const r = await callTool(tool('update_listed_profile'), { handle: artist, bio: 'after the claim' }, await alexApp())
-    expect(r.isError).toBe(true)
-    expect(r.content[0]!.text).toMatch(/claimed: the owner edits this page/)
+    await expect((await alexApp()).caller.listedProfiles.update({ username: artist, bio: 'after the claim' })).rejects.toThrow(/claimed: the owner edits this page/)
     await expect((await miaApp()).caller.listedProfiles.update({ username: artist, bio: 'x' })).rejects.toThrow(/claimed/)
     expect((await row(artist)).bio).toBe('Munich DJ')
     // A v4 import marked claimed with no 2026 team counts as claimed too.
@@ -179,16 +163,11 @@ describe.skipIf(!DATABASE_URL)('completing unclaimed pages through the app (#454
   })
 
   describe('"you don’t manage this page" vs "reconnect and tick"', () => {
-    it('an unclaimed page the user added: not managed, points to update_listed_profile, no reconnect', async () => {
+    it('an unclaimed page the user added: not managed, points at the page on WeDance, no reconnect', async () => {
       const app = await alexApp()
       const err = await app.caller.business.update({ username: venue, address: 'x' }).catch(e => e)
-      expect(err.message).toMatch(/You don’t manage this profile\. Nobody has claimed @.*update_listed_profile/)
+      expect(err.message).toMatch(/You don’t manage this profile\. Nobody has claimed @.*complete it on that page on WeDance/)
       expect(err.message).not.toMatch(/wasn’t given access|Reconnect it/)
-      // The demo path: update_business_profile's preview.
-      const r = await callTool(tool('update_business_profile'), { profile: venue, address: 'x' }, app)
-      expect(r.isError).toBe(true)
-      expect(r.content[0]!.text).toMatch(/update_listed_profile/)
-      expect(r.content[0]!.text).not.toMatch(/tick the profile/)
     })
 
     it('a page someone else runs: not managed, reconnecting won’t help', async () => {
@@ -224,8 +203,7 @@ describe.skipIf(!DATABASE_URL)('completing unclaimed pages through the app (#454
     })
 
     it('a connected app changes one part, null clears a part, the rest stays', async () => {
-      const r = await callTool(tool('update_listed_profile'), { handle: venue, venue_info: { parking: null, cloakroom: 'yes' } }, await miaApp())
-      expect(r.isError).toBeFalsy()
+      await (await miaApp()).caller.listedProfiles.update({ username: venue, venueInfo: { parking: null, cloakroom: 'yes' } })
       const info = (await row(venue)).venueInfo
       expect(info.parking).toBeUndefined()
       expect(info).toMatchObject({ cloakroom: 'yes', indoorShoesOnly: true, transit: { stop: 'Dachau Bahnhof' } })

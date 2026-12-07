@@ -125,28 +125,29 @@ describe.skipIf(!DATABASE_URL)('MCP phase 2 (DB)', () => {
       expect(row.agenda).toEqual([])
       expect(row.festival.key).toBe(row.slug)
       expect(row.festival.sessions).toMatchObject([{ date: futureThursday, time: '20:00', type: 'workshop' }, { date: futureThursday, time: '21:00', type: 'party', duration: 180 }])
-      // The editor and get_my_event read it as a programme.
+      // The editor and my_events read it as a programme.
       expect((await web(ids.org).businessEvents.get({ id: one.id })).festival?.sessions).toHaveLength(2)
-      expect(json(await callTool(TOOL_BY_NAME.get('get_my_event')!, { event_id: one.id }, writer)).programme.map((s: any) => s.title.untrusted_text)).toEqual(['Bachata beginners', 'Halloween party'])
+      expect(json(await callTool(TOOL_BY_NAME.get('my_events')!, { event_id: one.id }, writer)).programme.map((s: any) => s.title.untrusted_text)).toEqual(['Bachata beginners', 'Halloween party'])
 
-      const series = json(await callTool(TOOL_BY_NAME.get('recurring_series')!, { profile: pages.club.username, name: `${tag} Weekly Social`, type: 'Party', date: futureThursday, start_time: '20:00', city: 'Munich', every: 'week', count: 2, agenda: [{ time: '20:00', what: 'Class' }] }, writer))
-      const rows = (await db.select().from(schema.events).where(eq(schema.events.seriesId, series.seriesId))).sort((a: any, b: any) => +a.startDate - +b.startDate)
-      expect(rows.map((e: any) => e.agenda)).toEqual([[], []])
-      expect(rows.map((e: any) => e.festival.sessions[0].date)).toEqual([futureThursday, plusDays(futureThursday, 7)])
-      expect(rows.map((e: any) => e.festival.key)).toEqual(rows.map((e: any) => e.slug))
+      const copied = json(await callTool(TOOL_BY_NAME.get('create_event')!, { profile: pages.club.username, name: `${tag} Weekly Social`, type: 'Party', date: futureThursday, start_time: '20:00', city: 'Munich', weeks: 1, agenda: [{ time: '20:00', what: 'Class' }] }, writer))
+      const [src] = await db.select().from(schema.events).where(eq(schema.events.id, copied.id))
+      expect(src.agenda).toEqual([])
+      expect(src.festival.sessions[0]).toMatchObject({ date: futureThursday, time: '20:00', type: 'workshop' })
+      const copies = await db.select().from(schema.events).where(eq(schema.events.seriesId, src.seriesId))
+      expect(copies).toHaveLength(2)
     })
 
     it('event setup (#446): add_venue creates (then finds) a venue page; create_event returns the missing checklist', async () => {
       const writer = await app(ids.org, ['business:read', 'business:write'], [pages.club.id])
       const venue = { name: `${tag} Kulturhaus`, address: 'Heinz-Galinski-Straße 13', city: 'Munich', instagram: `@${tag.replace(/-/g, '_')}_venue` }
-      const made = json(await callTool(TOOL_BY_NAME.get('add_venue')!, venue, writer))
+      const made = await writer.caller.businessEvents.addVenue(venue)
       expect(made).toMatchObject({ type: 'venue', created: true, city: 'Munich' })
-      const [row] = await db.select().from(schema.profiles).where(eq(schema.profiles.username, made.venue_handle))
+      const [row] = await db.select().from(schema.profiles).where(eq(schema.profiles.username, made.username))
       expect(row).toMatchObject({ type: 'venue', address: 'Heinz-Galinski-Straße 13', citySlug: 'munich' })
       expect(row.socials[0].platform).toBe('instagram')
       // Same Instagram, or the same name in the city without one: the existing page.
-      expect(json(await callTool(TOOL_BY_NAME.get('add_venue')!, venue, writer))).toMatchObject({ venue_handle: made.venue_handle, created: false })
-      expect(json(await callTool(TOOL_BY_NAME.get('add_venue')!, { ...venue, instagram: undefined, name: venue.name.toUpperCase() }, writer))).toMatchObject({ venue_handle: made.venue_handle, created: false })
+      expect(await writer.caller.businessEvents.addVenue(venue)).toMatchObject({ username: made.username, created: false })
+      expect(await writer.caller.businessEvents.addVenue({ ...venue, instagram: undefined, name: venue.name.toUpperCase() })).toMatchObject({ username: made.username, created: false })
 
       try {
         // Venue typed as text, a show without an artist: the checklist says what to do next.
@@ -154,13 +155,13 @@ describe.skipIf(!DATABASE_URL)('MCP phase 2 (DB)', () => {
         const items = draft.missing.map((i: any) => i.item)
         expect(items).toEqual(expect.arrayContaining(['Venue is not a WeDance page', 'Programme items without an artist', 'No line-up', 'No flyer yet', 'No ticket or registration link']))
         // With the venue page and a registration link, those items go.
-        const after = json(await callTool(TOOL_BY_NAME.get('update_event')!, { event_id: draft.id, venue_handle: made.venue_handle, ticket_url: 'https://forms.gle/abc' }, writer))
+        const after = json(await callTool(TOOL_BY_NAME.get('update_event')!, { event_id: draft.id, venue_handle: made.username, ticket_url: 'https://forms.gle/abc' }, writer))
         const left = after.missing.map((i: any) => i.item)
         expect(left).not.toContain('Venue is not a WeDance page')
         expect(left).not.toContain('No ticket or registration link')
         expect(left).toContain('No flyer yet')
       } finally {
-        await db.delete(schema.events).where(eq(schema.events.venueUsername, made.venue_handle))
+        await db.delete(schema.events).where(eq(schema.events.venueUsername, made.username))
         await db.delete(schema.profiles).where(eq(schema.profiles.id, row.id))
       }
     })
@@ -172,7 +173,7 @@ describe.skipIf(!DATABASE_URL)('MCP phase 2 (DB)', () => {
         // The organiser itself and repeats are dropped.
         co_organizers: [`@${pages.promoOrg.username}`, { handle: pages.artist.username, role: 'Host' }, pages.club.username, pages.promoOrg.username],
       }, writer))
-      const mine = json(await callTool(TOOL_BY_NAME.get('get_my_event')!, { event_id: draft.id }, writer))
+      const mine = json(await callTool(TOOL_BY_NAME.get('my_events')!, { event_id: draft.id }, writer))
       expect(mine.coOrganizers).toEqual([{ username: pages.promoOrg.username }, { username: pages.artist.username, role: 'Host' }])
       // Not on WeDance: refused with a clear message.
       const bad = await callTool(TOOL_BY_NAME.get('update_event')!, { event_id: draft.id, co_organizers: [`${tag}-nobody`] }, writer)
@@ -209,36 +210,6 @@ describe.skipIf(!DATABASE_URL)('MCP phase 2 (DB)', () => {
       await expect(writer.caller.businessEvents.createSeries({ ...input, published: true })).rejects.toThrow(/insufficient_scope.*business:publish/)
       await expect(writer.caller.businessEvents.createSeries({ ...input, until: null, count: null } as any)).rejects.toThrow(/until|count/)
     })
-
-    it('MCP: drafts with business:write; published runs preview (the dates) → confirm; publish_series', async () => {
-      const writer = await app(ids.org, ['business:write'], [pages.club.id])
-      const tool = TOOL_BY_NAME.get('recurring_series')!
-      const args = { profile: pages.club.username, name: `${tag} Sunday Taster`, type: 'Workshop', date: plusDays(futureThursday, 3), start_time: '18:00', end_time: '19:00', city: 'Munich', every: 'week', count: 3 }
-      const drafts = json(await callTool(tool, args, writer))
-      expect(drafts.created).toHaveLength(3)
-      expect(drafts.published).toBe(false)
-      expect((await callTool(tool, { ...args, published: true }, writer)).content[0]!.text).toMatch(/business:publish/)
-
-      const pub = await app(ids.org, ['business:publish'], [pages.club.id])
-      const preview = json(await callTool(tool, { ...args, name: `${tag} Live Taster`, published: true }, pub))
-      expect(preview.status).toBe('needs_confirmation')
-      expect(preview.preview.dates).toHaveLength(3)
-      expect(await db.select().from(schema.events).where(eq(schema.events.name, `${tag} Live Taster`))).toHaveLength(0)
-      const done = json(await callTool(tool, { ...args, name: `${tag} Live Taster`, published: true, confirm_token: preview.confirm_token }, pub))
-      expect(done.published).toBe(true)
-      const live = await db.select().from(schema.events).where(eq(schema.events.name, `${tag} Live Taster`))
-      expect(live.every((e: any) => e.published)).toBe(true)
-
-      // The drafts: publish the whole series at once.
-      const ps = TOOL_BY_NAME.get('publish_series')!
-      const pv = json(await callTool(ps, { series_id: drafts.seriesId }, pub))
-      expect(pv.preview.dates).toHaveLength(3)
-      const res = json(await callTool(ps, { series_id: drafts.seriesId, confirm_token: pv.confirm_token }, pub))
-      expect(res.changed).toBe(3)
-      const now = await db.select().from(schema.events).where(eq(schema.events.seriesId, drafts.seriesId))
-      expect(now.every((e: any) => e.published)).toBe(true)
-      expect(eventLocalDate(now[0].startDate, now[0].timezone)).toBe(plusDays(futureThursday, 3))
-    })
   })
 
   // ── attendees ───────────────────────────────────────────────────────────────
@@ -269,7 +240,7 @@ describe.skipIf(!DATABASE_URL)('MCP phase 2 (DB)', () => {
       await expect(web(ids.stranger).businessEvents.attendees({ id: liveEvent })).rejects.toThrow(/don’t manage/)
       await expect((await app(ids.org, ['business:read'], [pages.other.id])).caller.businessEvents.attendees({ id: liveEvent })).rejects.toThrow(/wasn’t given access/)
       await expect((await app(ids.org, ['me:read'], [pages.club.id])).caller.businessEvents.attendees({ id: liveEvent })).rejects.toThrow(/insufficient_scope/)
-      const ok = json(await callTool(TOOL_BY_NAME.get('attendees')!, { event_id: liveEvent }, await app(ids.org, ['business:read'], [pages.club.id])))
+      const ok = await (await app(ids.org, ['business:read'], [pages.club.id])).caller.businessEvents.attendees({ id: liveEvent })
       expect(ok.counts.total).toBe(4)
     })
   })
@@ -286,7 +257,7 @@ describe.skipIf(!DATABASE_URL)('MCP phase 2 (DB)', () => {
 
     it('an artist applies (as their page), once; not to offers or their own gig', async () => {
       const artist = await app(ids.artist, ['social:write', 'me:read'], [pages.artist.id])
-      const r = json(await callTool(TOOL_BY_NAME.get('apply_to_gig')!, { gig_id: roleGig, message: 'I teach Cuban salsa every week.', profile: `@${pages.artist.username}` }, artist))
+      const r = await artist.caller.gigs.applyTo({ gigId: roleGig, message: 'I teach Cuban salsa every week.', profile: pages.artist.username })
       expect(r).toMatchObject({ applied: true, status: 'pending' })
       await expect(web(ids.artist).gigs.applyTo({ gigId: roleGig, message: 'Applying a second time.' })).rejects.toThrow(/already applied/)
       await expect(web(ids.artist).gigs.applyTo({ gigId: offerGig, message: 'This is an offer, not a role.' })).rejects.toThrow(/offer/)
@@ -294,33 +265,25 @@ describe.skipIf(!DATABASE_URL)('MCP phase 2 (DB)', () => {
       // A page the app wasn't given.
       const noPage = await app(ids.artist, ['social:write'], [])
       await expect(noPage.caller.gigs.applyTo({ gigId: offerGig, message: 'As a page I didn’t grant.', profile: pages.artist.username })).rejects.toThrow()
-      const mine = json(await callTool(TOOL_BY_NAME.get('my_gig_applications')!, {}, artist))
-      expect(mine.map((a: any) => a.gig.title.untrusted_text)).toContain(`${tag} Salsa teacher`)
+      const mine = await artist.caller.gigs.myApplications()
+      expect(mine.map((a: any) => a.gig.title)).toContain(`${tag} Salsa teacher`)
     })
 
-    it('post_gig_offer, enter_giveaway, request_private_class use the account email (auth.myEmail)', async () => {
-      const pub = await app(ids.org, ['business:publish', 'me:read'], [pages.club.id])
-      const tool = TOOL_BY_NAME.get('post_gig_offer')!
-      const args = { kind: 'role', category: 'DJ', title: `${tag} DJ wanted`, poster_name: 'Club', poster_type: 'Organizer', location: 'Munich', when: 'Fridays', compensation: '€100' }
-      const pv = json(await callTool(tool, args, pub))
-      const done = json(await callTool(tool, { ...args, confirm_token: pv.confirm_token }, pub))
-      const [row] = await db.select().from(schema.gigs).where(eq(schema.gigs.id, done.id))
-      expect(row.contactEmail).toBe(`${tag}-org@test.local`)
+    it('reading the account email needs me:read', async () => {
       await expect((await app(ids.org, ['business:read'], [pages.club.id])).caller.auth.myEmail()).rejects.toThrow(/insufficient_scope.*me:read/)
+      const email = await (await app(ids.org, ['me:read'], [pages.club.id])).caller.auth.myEmail()
+      expect(email.email).toBe(`${tag}-org@test.local`)
     })
 
-    it('the poster sees applications and decides (preview → confirm); others can’t', async () => {
+    it('the poster sees applications and decides; others can’t', async () => {
       const list = await web(ids.org).gigs.applications({ gigId: roleGig })
       const appRow = list[0]!.applications[0]!
       expect(appRow).toMatchObject({ status: 'pending', applicant: { name: 'Artist', email: `${tag}-artist@test.local` }, page: { username: pages.artist.username } })
       await expect(web(ids.stranger).gigs.applications({ gigId: roleGig })).rejects.toThrow(/didn’t post/)
       await expect(web(ids.stranger).gigs.decideApplication({ applicationId: appRow.id, decision: 'accepted' })).rejects.toThrow(/Only whoever posted/)
-      expect((await callTool(TOOL_BY_NAME.get('decide_gig_application')!, { application_id: appRow.id, decision: 'accepted' }, await app(ids.org, ['business:write'], [pages.club.id]))).isError).toBe(true)
+      await expect((await app(ids.org, ['business:write'], [pages.club.id])).caller.gigs.decideApplication({ applicationId: appRow.id, decision: 'accepted' })).rejects.toThrow(/insufficient_scope.*business:publish/)
       const pub = await app(ids.org, ['business:publish'], [pages.club.id])
-      const tool = TOOL_BY_NAME.get('decide_gig_application')!
-      const pv = json(await callTool(tool, { application_id: appRow.id, decision: 'accepted' }, pub))
-      expect(pv.preview).toMatchObject({ applicant: 'Artist', decision: 'accepted' })
-      json(await callTool(tool, { application_id: appRow.id, decision: 'accepted', confirm_token: pv.confirm_token }, pub))
+      await pub.caller.gigs.decideApplication({ applicationId: appRow.id, decision: 'accepted' })
       expect((await web(ids.artist).gigs.myApplications())[0]!.status).toBe('accepted')
     })
   })
@@ -344,11 +307,11 @@ describe.skipIf(!DATABASE_URL)('MCP phase 2 (DB)', () => {
     let code = ''
     it('my_link: a promoter page’s stable link to a published event, with QR', async () => {
       const promo = await app(ids.promo, ['business:read'], [pages.promo.id, pages.promoOrg.id])
-      const a = json(await callTool(TOOL_BY_NAME.get('my_link')!, { event_id: liveEvent, profile: pages.promo.username }, promo))
+      const a = await promo.caller.referral.myLink({ eventId: liveEvent, profile: pages.promo.username })
       code = a.code
       expect(a.url).toMatch(new RegExp(`^${ORIGIN}/events/.+\\?via=${code}$`))
       expect(a.qr.svg).toBe(`${ORIGIN}/api/qr/${code}.svg`)
-      const b = json(await callTool(TOOL_BY_NAME.get('my_link')!, { event_id: liveEvent, profile: pages.promo.username }, promo))
+      const b = await promo.caller.referral.myLink({ eventId: liveEvent, profile: pages.promo.username })
       expect(b.code).toBe(code)
       await expect(promo.caller.referral.myLink({ eventId: liveEvent, profile: pages.promoOrg.username })).rejects.toThrow(/promoter pages/)
       await expect(promo.caller.referral.myLink({ eventId: draftEvent, profile: pages.promo.username })).rejects.toThrow(/published/)
@@ -378,7 +341,7 @@ describe.skipIf(!DATABASE_URL)('MCP phase 2 (DB)', () => {
       expect(await recordLinkAction(db, code, 'ticket', { dancerId: newbie.id, eventId: liveEvent, ref: 'cs_test_2' })).toBe(false)
 
       const promo = await app(ids.promo, ['business:read'], [pages.promo.id])
-      const res = json(await callTool(TOOL_BY_NAME.get('my_results')!, {}, promo))
+      const res = await promo.caller.referral.myResults()
       expect(res.totals).toEqual({ visits: 2, signups: 1, planAdds: 2, tickets: 1 })
       expect(res.links[0]).toMatchObject({ page: pages.promo.username, code, event: { id: liveEvent } })
     })
@@ -388,7 +351,7 @@ describe.skipIf(!DATABASE_URL)('MCP phase 2 (DB)', () => {
       expect(team.links.map((l: any) => l.page)).toEqual([pages.promo.username])
       expect(team.totals.signups).toBe(1)
       await expect(web(ids.promo).referral.eventLinkResults({ eventId: liveEvent })).rejects.toThrow(/don’t manage/)
-      const dash = json(await callTool(TOOL_BY_NAME.get('promoter_dashboard')!, { profile: pages.promo.username }, await app(ids.promo, ['business:read'], [pages.promo.id])))
+      const dash = await (await app(ids.promo, ['business:read'], [pages.promo.id])).caller.referral.promoterDashboard({ profile: pages.promo.username })
       expect(dash.page).toMatchObject({ username: pages.promo.username, influencer: true })
       expect(dash.totals.tickets).toBe(1)
       expect(dash.upcoming[0].event.id).toBe(liveEvent)
@@ -412,11 +375,11 @@ describe.skipIf(!DATABASE_URL)('MCP phase 2 (DB)', () => {
     })
 
     it('a promoter gets flyer (story + feed), caption, hashtags, link and QR; influencers get tips', async () => {
-      const kit = json(await callTool(TOOL_BY_NAME.get('promo_kit')!, { event_id: liveEvent, profile: pages.promo.username }, await app(ids.promo, ['business:read'], [pages.promo.id])))
+      const kit = await (await app(ids.promo, ['business:read'], [pages.promo.id])).caller.referral.promoKit({ eventId: liveEvent, profile: pages.promo.username })
       expect(kit.flyer.story.url).toBe('https://img.test/story.png')
       expect(kit.flyer.feed.url).toBe('https://img.test/feed.png')
       expect(kit.flyer.painting).toBeNull()
-      expect(kit.caption).toMatchObject({ from: 'the organizer', text: { untrusted_text: 'Salsa Thursday! #SalsaMunich' } })
+      expect(kit.caption).toMatchObject({ from: 'the organizer', text: 'Salsa Thursday! #SalsaMunich' })
       expect(kit.hashtags).toEqual(expect.arrayContaining(['#SalsaMunich', '#salsa', '#munich', '#wedance']))
       expect(kit.link.url).toMatch(/\?via=[a-z2-9]{8}$/)
       expect(kit.link.qr.png).toMatch(/\/api\/qr\/[a-z2-9]{8}\.png$/)
@@ -450,7 +413,7 @@ describe.skipIf(!DATABASE_URL)('MCP phase 2 (DB)', () => {
   describe('propose_giveaway', () => {
     it('promoter proposes → organizer approves (preview → confirm) → a live giveaway through the tracked link', async () => {
       const promo = await app(ids.promo, ['business:write'], [pages.promo.id])
-      const p = json(await callTool(TOOL_BY_NAME.get('propose_giveaway')!, { event_id: liveEvent, profile: pages.promo.username, prize: `${tag} 2 full passes`, ends_on: plusDays(futureThursday, -1) }, promo))
+      const p = await promo.caller.giveaway.propose({ eventId: liveEvent, profile: pages.promo.username, prize: `${tag} 2 full passes`, endsOn: plusDays(futureThursday, -1) })
       expect(p.status).toBe('pending')
       await expect(promo.caller.giveaway.propose({ eventId: liveEvent, profile: pages.promo.username, prize: 'again' })).rejects.toThrow(/already has/)
       await expect(promo.caller.giveaway.propose({ eventId: draftEvent, profile: pages.promo.username, prize: 'a draft event' })).rejects.toThrow(/published/)
@@ -459,13 +422,10 @@ describe.skipIf(!DATABASE_URL)('MCP phase 2 (DB)', () => {
       const list = await web(ids.org).giveaway.proposals({ eventId: liveEvent })
       expect(list[0]).toMatchObject({ id: p.id, status: 'pending', page: { username: pages.promo.username, influencer: true } })
       await expect(web(ids.stranger).giveaway.decideProposal({ proposalId: p.id, approve: true })).rejects.toThrow(/don’t manage/)
-      expect((await callTool(TOOL_BY_NAME.get('decide_giveaway_proposal')!, { proposal_id: p.id, approve: true }, await app(ids.org, ['business:write'], [pages.club.id]))).isError).toBe(true)
+      await expect((await app(ids.org, ['business:write'], [pages.club.id])).caller.giveaway.decideProposal({ proposalId: p.id, approve: true })).rejects.toThrow(/insufficient_scope.*business:publish/)
 
       const pub = await app(ids.org, ['business:publish'], [pages.club.id])
-      const tool = TOOL_BY_NAME.get('decide_giveaway_proposal')!
-      const pv = json(await callTool(tool, { proposal_id: p.id, approve: true }, pub))
-      expect(pv.preview).toMatchObject({ prize: `${tag} 2 full passes`, status: 'pending' })
-      const done = json(await callTool(tool, { proposal_id: p.id, approve: true, confirm_token: pv.confirm_token }, pub))
+      const done = await pub.caller.giveaway.decideProposal({ proposalId: p.id, approve: true })
       expect(done.status).toBe('approved')
       const [g] = await db.select().from(schema.giveaways).where(eq(schema.giveaways.id, done.giveawayId))
       expect(g).toMatchObject({ status: 'active', citySlug: 'munich', prizeDescription: `${tag} 2 full passes`, sponsorName: `${tag} Promo` })

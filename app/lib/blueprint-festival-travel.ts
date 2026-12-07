@@ -7,13 +7,15 @@
  * (listFestivals), the festival page (FestivalView: + My plan, workshops,
  * passes, rides, roommates, dinners, hangouts, sharing), My plan's Year
  * tab, festivalSignup.*, the Stripe and TicketTailor webhooks,
- * /charanga/claim, and the MCP tools. Re-read against the code on 2026-11-20
- * (RAZ-1072). Not run end to end with a test dancer and a real checkout yet.
+ * /charanga/claim, and the MCP tools. Re-read against the code on 2026-11-26
+ * (RAZ-1072). An external ticket link is “Get tickets” beside the sign-up
+ * (RAZ-1102); buying it still never comes back. Not run end to end with a
+ * test dancer and a real checkout yet.
  * Shown at /docs/blueprints/festival-travel.
  */
 import type { Blueprint, BpGap, BpLaneDef, BpPhaseDef, BpStep } from './blueprint'
 
-export const TRAVEL_BLUEPRINT_UPDATED = '2026-11-20'
+export const TRAVEL_BLUEPRINT_UPDATED = '2026-12-07'
 
 export type TravelLane = 'me' | 'system' | 'organiser' | 'friends' | 'provider'
 export type TravelPhase = 'find' | 'year' | 'workshops' | 'tickets' | 'travel' | 'share' | 'festival' | 'after'
@@ -45,8 +47,8 @@ export const travelSteps: BpStep<TravelLane, TravelPhase>[] = [
     note: 'Festivals typed on wedance.vip arrive as events with is_festival. They carry name, dates, venue and a ticket link — not passes or a programme, which only an organiser adds in the event editor.' },
   { id: 'list', phase: 'find', lane: 'organiser', name: 'List the festival', status: 'partial', marks: ['wait'], route: '/business/events/new', code: 'businessEvents.create · festival.submitDraft',
     note: 'In the event editor a festival is an event with a type; passes and programme are its own tabs. The older /organizers/create wizard sends a draft the team has to mark onboarded before the organiser sees insights.' },
-  { id: 'mcp-find', phase: 'find', lane: 'me', name: 'Ask an assistant', status: 'live', marks: [], code: 'MCP find_festivals · get_festival · add_to_plan',
-    note: 'The same list and festival page through ChatGPT or Claude. (MCP my_festivals is the organiser’s list, not the dancer’s.)' },
+  { id: 'mcp-find', phase: 'find', lane: 'me', name: 'Ask an assistant', status: 'live', marks: [], code: 'MCP find_events (type Festival) · get_event',
+    note: 'The same list and festival page through ChatGPT or Claude. Adding it to My plan happens on the website.' },
 
   // Pick the year
   { id: 'going', phase: 'year', lane: 'me', name: '+ My plan', status: 'live', marks: [], route: '/events/[id]', code: 'useYearPlan.toggleFestival → plan.add (festival)',
@@ -69,7 +71,7 @@ export const travelSteps: BpStep<TravelLane, TravelPhase>[] = [
     note: 'From the days, workshops and parties picked, the cheapest pass or day-pass combo, with the saving. Shown only when the passes say what they cover; passes entered as name + price get no advice.' },
 
   // Tickets
-  { id: 'checkout', phase: 'tickets', lane: 'me', name: 'Get pass', status: 'live', marks: [], route: '/events/[id]?tab=tickets', code: 'festivalSignup.ticketCheckout · MCP buy_ticket',
+  { id: 'checkout', phase: 'tickets', lane: 'me', name: 'Get pass', status: 'live', marks: [], route: '/events/[id]?tab=tickets', code: 'festivalSignup.ticketCheckout',
     note: 'On the Passes tab, signed in, pick a pass (or two people) → Stripe Checkout with your email filled in. Price is worked out on the server from the saved passes; a referral code and earned credit come off as one coupon.' },
   { id: 'stripe', phase: 'tickets', lane: 'provider', name: 'Stripe webhook', status: 'live', marks: [], code: '/api/stripe/webhook (checkout.session.completed)',
     note: 'Writes the festival_signups row as a verified ticket holder, completes the referral, credits a promoter link and emails the ticket. Redeliveries collapse.' },
@@ -77,19 +79,19 @@ export const travelSteps: BpStep<TravelLane, TravelPhase>[] = [
     note: 'Waits up to five seconds for the webhook, then “You have a pass” and a success screen; a late webhook still lands, the page just doesn’t know yet.' },
   { id: 'payout', phase: 'tickets', lane: 'organiser', name: 'Hear about the sale', status: 'missing', marks: ['silent', 'manual'],
     note: 'The money lands in WeDance’s own Stripe account (no Connect) and the organiser gets no email and no sales list for the festival — paying them out is by hand.' },
-  { id: 'own-shop', phase: 'tickets', lane: 'provider', name: 'The festival’s own shop', status: 'gap', marks: ['silent'], code: 'FestivalHero ticketUrl',
-    note: 'Most festivals (all mirrored ones) have no passes here, only “Get tickets” to their own site. What you buy there never comes back: the plan still says “Not bought” until you tick it.' },
+  { id: 'own-shop', phase: 'tickets', lane: 'provider', name: 'The festival’s own shop', status: 'gap', marks: ['silent'], code: 'FestivalView “Get tickets” (festival.ticketUrl)',
+    note: 'Most festivals (all mirrored ones) have no passes here, only “Get tickets” beside the sign-up, linking to their own site. What you buy there never comes back: the plan still says “Not bought” until you tick it.' },
   { id: 'tickettailor', phase: 'tickets', lane: 'provider', name: 'TicketTailor webhook', status: 'partial', marks: [], code: '/api/webhooks/tickettailor · TICKETTAILOR_FESTIVAL_MAP',
     note: 'An order makes a verified row, matched to a dancer by email or left as a stub. The event map is in code and has one festival (Charanga Habanera Munich).' },
   { id: 'claim', phase: 'tickets', lane: 'me', name: 'Claim a TicketTailor ticket', status: 'partial', marks: ['manual', 'wait'], route: '/charanga/claim', code: 'claim.claimMyTicketHolderRows',
     note: 'Sign in by magic link, then the stub rows for your email become yours. WeDance sends no email with this link; you find it under “Verified attendees” on that one festival’s page.' },
 
   // Travel and room
-  { id: 'ride', phase: 'travel', lane: 'me', name: 'Offer or look for a ride', status: 'partial', marks: ['manual'], route: '/events/[id]', code: 'rideShare.create · MCP offer_ride',
+  { id: 'ride', phase: 'travel', lane: 'me', name: 'Offer or look for a ride', status: 'partial', marks: ['manual'], route: '/events/[id]', code: 'rideShare.create',
     note: 'From city, date, seats and a contact link. Agreeing happens on that link, outside WeDance; the contact shows only to signed-in dancers.' },
-  { id: 'rides-seen', phase: 'travel', lane: 'friends', name: 'Find a ride', status: 'partial', marks: ['silent'], code: 'rideShare.list · MCP list_rides',
+  { id: 'rides-seen', phase: 'travel', lane: 'friends', name: 'Find a ride', status: 'partial', marks: ['silent'], code: 'rideShare.list',
     note: 'A list on the festival page’s Overview, not matched by city or date. Nobody is told when a ride from their city is posted.' },
-  { id: 'roommate', phase: 'travel', lane: 'me', name: 'Look for a roommate', status: 'partial', marks: ['manual'], route: '/events/[id]', code: 'roommate.toggle · MCP toggle_roommate_search',
+  { id: 'roommate', phase: 'travel', lane: 'me', name: 'Look for a roommate', status: 'partial', marks: ['manual'], route: '/events/[id]', code: 'roommate.toggle',
     note: 'A switch, then the names of others looking. No way to reach them but their profile; when nobody is looking, a Google Hotels search for the venue and dates.' },
   { id: 'roommate-seen', phase: 'travel', lane: 'friends', name: 'Hear someone needs a room', status: 'missing', marks: ['silent'], code: 'roommate.list',
     note: 'Only by opening the festival page — no email or My plan item when someone going starts looking.' },
@@ -107,7 +109,7 @@ export const travelSteps: BpStep<TravelLane, TravelPhase>[] = [
     note: 'Sees your picks and pass, can add the sharer as a friend and sign up.' },
   { id: 'year-story', phase: 'share', lane: 'me', name: 'Share the festival year', status: 'live', marks: ['manual'], route: '/my-plan', code: 'YearStory · shared/utils/yearStory.ts', refs: ['RAZ-897'],
     note: 'A story picture of the festivals still ahead, with a link to /my-year?user=<you>.' },
-  { id: 'shared-year', phase: 'share', lane: 'friends', name: 'See a friend’s year', status: 'live', marks: [], route: '/my-year?user=…', code: 'plan.sharedPlan · SharedYearPlan · MCP view_shared_plan',
+  { id: 'shared-year', phase: 'share', lane: 'friends', name: 'See a friend’s year', status: 'live', marks: [], route: '/my-year?user=…', code: 'plan.sharedPlan · SharedYearPlan',
     note: 'Their festivals, whether they have a ticket and, where the festival set one, the referral discount; open a festival to add it to your own year, or start your own.' },
   { id: 'referral', phase: 'share', lane: 'system', name: 'Referral discount', status: 'partial', marks: ['silent'], code: 'getReferralDiscountPercent (ticket-prices.ts) · referral.myReferrals',
     note: 'The festival page’s share modal says you both get a discount, but the percent is a code registry with four festivals; elsewhere it is 0. The sharer isn’t told when a friend buys — only my_referrals shows it, when asked.' },
