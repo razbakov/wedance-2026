@@ -71,6 +71,10 @@ const IDEMPOTENT: ToolAnnotations = { readOnlyHint: false, destructiveHint: fals
 const DESTRUCTIVE: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
 /** Goes public or reaches another person (email, a post others see). */
 const OUTWARD: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }
+/** Reads Instagram (a post, or a profile it may add) and writes only inside WeDance. */
+const EXTERNAL: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }
+/** EXTERNAL, and it replaces fields already saved. A live event changes in public. */
+const EXTERNAL_OVERWRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
 
 // --- shared argument shapes ---------------------------------------------------
 const citySlug = (s: string) => s.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
@@ -478,7 +482,7 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
-    name: 'create_event', title: 'Create a draft event', scopes: ['business:write'], business: true, annotations: WRITE,
+    name: 'create_event', title: 'Create a draft event', scopes: ['business:write'], business: true, annotations: EXTERNAL,
     description: 'Create an event for one of my pages as a DRAFT (not public). Give post (an Instagram post or reel link) and WeDance reads it: name, date, price, programme, line-up, venue and cover. Or give name, type, date and start_time. Artists may be @handles, names, or Instagram profile links (a name is matched; an unknown Instagram profile is added). A venue_name plus venue_address and city is found or added. Times are local to the city. Returns "missing". weeks copies the new draft onto the next 1–12 weeks. publish_event only when the user agrees.',
     input: {
       profile: profile.optional().describe('Page that runs the event. Optional when post is set and the user has one page.'),
@@ -504,7 +508,7 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
-    name: 'update_event', title: 'Edit an event', scopes: ['business:write'], business: true, annotations: WRITE,
+    name: 'update_event', title: 'Edit an event', scopes: ['business:write'], business: true, annotations: EXTERNAL_OVERWRITE,
     description: 'Change fields of an event of my pages; fields left out stay as they are. Artists and the venue resolve like create_event. weeks copies it onto the next 1–12 weeks at the same local time. Editing a live event, or copying a live one, changes public pages: preview → confirm. Returns "missing".',
     input: { event_id: eventId, ...PATCH_FIELDS, weeks: z.number().int().min(1).max(12).optional().describe('Copy onto the next N weeks, same local time.'), confirm_token: confirmToken },
     confirm: async (t, a) => !!((await t.caller.businessEvents.get({ id: a.event_id })) as any).published,
