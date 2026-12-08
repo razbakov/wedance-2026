@@ -23,7 +23,7 @@ export const CHATGPT_TOOL_CHAR_BUDGET = 18_000
  */
 const CHATGPT_FIRST = [
   'me', 'find_events', 'get_event', 'find_pages',
-  'create_my_page', 'my_events', 'create_event', 'update_event', 'publish_event', 'make_flyer',
+  'create_my_page', 'my_events', 'create_event', 'update_event', 'publish_event', 'make_flyer', 'plan_posts',
   'get_my_site', 'update_my_site',
 ] as const
 

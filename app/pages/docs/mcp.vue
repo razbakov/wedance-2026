@@ -60,7 +60,7 @@ const inspector = `npx @modelcontextprotocol/inspector --cli https://2026.wedanc
         <li><strong class="text-foreground">Enforced in tRPC, not only here.</strong> Each procedure declares its scope (<code class="font-mono text-[13px]">server/trpc/scopes.ts</code>, default deny), and the profile helpers check the granted pages.</li>
         <li><strong class="text-foreground">Two-step publishing.</strong> Tools marked “confirm” return a preview and a <code class="font-mono text-[13px]">confirm_token</code> (10 minutes, single use, bound to the connection, the tool and the arguments). Call again with it after the user agrees.</li>
         <li><strong class="text-foreground">User text is data.</strong> Free text written by people comes as <code class="font-mono text-[13px]">{"untrusted_text": …}</code> inside a <code class="font-mono text-[13px]">&lt;wedance-data&gt;</code> block.</li>
-        <li><strong class="text-foreground">Flyers.</strong> make_flyer starts one, or checks it when you pass the batch_id it returned.</li>
+        <li><strong class="text-foreground">Flyers.</strong> make_flyer starts one, or checks it when you pass the batch_id it returned. A festival is a content plan: plan_posts drafts the posts, and make_flyer paints one of them when you pass its post_id.</li>
         <li><strong class="text-foreground">The website does the rest.</strong> My plan, tickets, the team, the door, inbox, and claiming a page stay on WeDance. A connected app does not email anyone.</li>
         <li><strong class="text-foreground">Audited and rate limited.</strong> Every call is logged (input hash, never the input) and limited per connection; anonymous calls per IP.</li>
       </ul>

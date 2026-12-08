@@ -9,6 +9,7 @@ import { eventLocalDate, eventLocalTime, eventLocalWeekday } from '../../shared/
 import type { FestivalSession } from '../../shared/types/festivalDetails'
 import { agendaToSessions, cleanSession, emptyEventDetails, inferDurations, newSessionId, sessionEnd, type AgendaLine, type DraftSession } from '../../shared/utils/programme'
 import { setupChecklist, setupNext } from './checklist'
+import { countsAsFestival } from '../../shared/utils/entryWord'
 import { dupeReasonText } from '../utils/profileDupes'
 import { parseInstagramLink } from '../../shared/utils/instagram'
 import { EVENT_ARTISTS_MAX } from '../../shared/utils/eventLimits'
@@ -126,8 +127,9 @@ async function editorView(t: ToolCtx, id: string) {
   const programme = readProgramme({ ...e, agenda, festival })
   const editor = url(t, `/business/events/${id}`)
   const { sessions: _s, ...details } = festival ?? {}
+  const festivalEvent = countsAsFestival(e)
   const missing = setupChecklist({ ...e, gaps }, programme, editor)
-  return { event: { ...e, programme, festival: festival ? details : null, editor }, missing }
+  return { event: { ...e, programme, festival: festival ? details : null, editor }, missing, festivalEvent }
 }
 
 // --- the programme ------------------------------------------------------------
@@ -256,7 +258,7 @@ const PATCH_FIELDS = {
   cover: z.string().url().nullable().optional().describe('Cover image URL.'),
   ticket_url: z.string().url().nullable().optional(),
   price: z.string().max(400).optional().describe('One price per line, e.g. "Workshops free\\nParty 10€".'),
-  programme: z.array(programmeItem).max(300).optional().describe('The programme, for every type: a party’s doors, class, show and DJ sets; a concert’s doors and sets; a festival’s workshops, shows and parties by day. Each item takes a type, a start time and optionally end_time or duration (else it runs until the next item, the last one until the event’s end_time). Replaces the whole programme (pass every item; [] clears it). Shown on the event page and, unless switched off in the editor, on the flyer.'),
+  programme: z.array(programmeItem).max(300).optional().describe('The programme, for every type: a party’s doors, class, show and DJ sets; a concert’s doors and sets; a festival’s workshops, shows and parties by day. Each item takes a type, a start time and optionally end_time or duration (else it runs until the next item, the last one until the event’s end_time). Replaces the whole programme (pass every item; [] clears it). Shown on the event page. A party can also put it on its flyer; a festival’s programme is posts in the content plan (plan_posts), not one flyer.'),
   agenda: z.array(z.object({ time: z.string().max(20), what: z.string().max(160) })).max(20).optional().describe('Old format, prefer programme. Lines like [{time:"19:00", what:"Beginner class"}] are turned into programme items.'),
 }
 type Patch = { [K in keyof typeof PATCH_FIELDS]?: any }
@@ -320,7 +322,7 @@ async function importPost(t: ToolCtx, postUrl: string, profile?: string) {
     return { created: false, error: `That’s a link to the Instagram page @${link.handle}, not to a post. Ask for the post or reel, or pass @${link.handle} as an artist or venue_handle.` }
   }
   const r: any = await t.caller.eventImport.fromInstagram({ url: postUrl, ...(profile ? { profile } : {}) })
-  const { event, missing } = await editorView(t, r.id)
+  const { event, missing, festivalEvent } = await editorView(t, r.id)
   const q = (v: string | null | undefined) => (v ? { untrusted_text: v } : null)
   return {
     id: r.id, created: r.created, published: !!event.published, editor: url(t, `/business/events/${r.id}`),
@@ -330,7 +332,7 @@ async function importPost(t: ToolCtx, postUrl: string, profile?: string) {
       lineup: (r.lineup as any[]).map((p: any) => ({ handle: p.handle, name: q(p.name), role: p.role })), programme: event.programme, cover: !!event.cover,
     },
     ...(r.warnings?.length ? { warnings: (r.warnings as string[]).map(q) } : {}),
-    missing, next: setupNext(missing),
+    missing, next: setupNext(missing, festivalEvent),
   }
 }
 
@@ -503,8 +505,8 @@ export const TOOLS: ToolDef[] = [
       const base = patchToInput(fields) as any
       const r: any = await t.caller.businessEvents.create({ ...base, ...programmeFields(null, fields, base), hostUsername: a.profile, published: false } as any)
       if (a.weeks) await t.caller.businessEvents.duplicate({ id: r.id, weeks: a.weeks })
-      const { missing } = await editorView(t, r.id)
-      return { id: r.id, published: false, editor: url(t, `/business/events/${r.id}`), ...(a.weeks ? { weeks: a.weeks } : {}), missing, next: setupNext(missing) }
+      const { missing, festivalEvent } = await editorView(t, r.id)
+      return { id: r.id, published: false, editor: url(t, `/business/events/${r.id}`), ...(a.weeks ? { weeks: a.weeks } : {}), missing, next: setupNext(missing, festivalEvent) }
     },
   },
   {
@@ -526,8 +528,8 @@ export const TOOLS: ToolDef[] = [
       const { input } = await mergedEvent(t, a.event_id, fields)
       await t.caller.businessEvents.update(input)
       if (a.weeks) await t.caller.businessEvents.duplicate({ id: a.event_id, weeks: a.weeks })
-      const { event, missing } = await editorView(t, a.event_id)
-      return { saved: true, id: a.event_id, published: !!event.published, ...(a.weeks ? { weeks: a.weeks } : {}), missing, ...(event.published ? {} : { next: setupNext(missing) }) }
+      const { event, missing, festivalEvent } = await editorView(t, a.event_id)
+      return { saved: true, id: a.event_id, published: !!event.published, ...(a.weeks ? { weeks: a.weeks } : {}), missing, ...(event.published ? {} : { next: setupNext(missing, festivalEvent) }) }
     },
   },
   {
@@ -577,9 +579,10 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'make_flyer', title: 'Make a flyer', scopes: ['business:write'], business: true, annotations: WRITE,
-    description: 'Paint a flyer for an event, or check one that is painting. To start: event_id and look_id or look_description, or feelings (1–3 words) for four directions. To change a finished one: flyer_id and notes. To check: batch_id (call again about a minute after starting). Returns the image URL when a flyer is ready.',
+    description: 'Paint a flyer for an event, or check one that is painting. To start: event_id and look_id or look_description, or feelings (1–3 words) for four directions. To change a finished one: flyer_id and notes. To check: batch_id (call again about a minute after starting). Returns the image URL when a flyer is ready. A festival is not one flyer: plan_posts first, then pass that post’s post_id. The announcement is the launch (name and dates); the programme, line-up and passes are other posts.',
     input: {
       event_id: eventId.optional(),
+      post_id: z.string().uuid().optional().describe('A post from plan_posts. Default the event’s announcement. A festival paints one post, not one flyer of the programme.'),
       batch_id: z.string().uuid().optional().describe('From a previous make_flyer. Returns whether each flyer is painting, ready or failed.'),
       flyer_id: z.string().uuid().optional().describe('A finished flyer to change.'),
       notes: z.string().min(2).max(500).optional().describe('The change, e.g. "bigger date, less red".'),
@@ -599,12 +602,21 @@ export const TOOLS: ToolDef[] = [
       }
       if (!a.event_id) throw new Error('Give event_id to start a flyer, batch_id to check one, or flyer_id and notes to change one.')
       if (a.feelings) {
-        const r: any = await t.caller.businessFlyers.directions({ eventId: a.event_id, feelings: a.feelings })
+        const r: any = await t.caller.businessFlyers.directions({ eventId: a.event_id, postId: a.post_id, feelings: a.feelings })
         return { batchId: r.batchId, flyerIds: r.ids, status: 'painting', next: 'Call make_flyer with batch_id in about 60 seconds.' }
       }
       if (!a.look_id && !a.look_description) throw new Error('Give look_id or look_description, or feelings for four directions.')
-      const r: any = await t.caller.businessFlyers.make({ eventId: a.event_id, lookId: a.look_id ?? null, look: a.look_id ? undefined : { description: a.look_description } })
+      const r: any = await t.caller.businessFlyers.make({ eventId: a.event_id, postId: a.post_id, lookId: a.look_id ?? null, look: a.look_id ? undefined : { description: a.look_description } })
       return { flyerId: r.id, batchId: r.batchId, status: 'painting', next: 'Call make_flyer with batch_id in about 60 seconds.' }
+    },
+  },
+  {
+    name: 'plan_posts', title: 'Plan an event’s posts', scopes: ['business:write'], business: true, annotations: IDEMPOTENT,
+    description: 'Add WeDance’s suggested content plan for an event (announcement, line-up posts, reminders with dates), then return the plan. This is how a festival is promoted: a series of posts, not one flyer that lists the programme.',
+    input: { event_id: eventId },
+    run: async (t, a) => {
+      const r: any = await t.caller.businessPosts.propose({ eventId: a.event_id })
+      return { ...r, posts: await t.caller.businessPosts.list({ eventId: a.event_id }) }
     },
   },
   {

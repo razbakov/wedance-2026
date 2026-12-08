@@ -53,7 +53,10 @@ describe('setupChecklist', () => {
 
   it('every tool a checklist item names exists', () => {
     const all = new Set(TOOLS.map(t => t.name))
-    const named = items({ ...bfest, gaps: [...bfest.gaps, { key: 'artistInstagram', label: 'Instagram for @a', handles: ['a'] }] }, [{ title: 'Show' }])
+    const named = [
+      ...items({ ...bfest, gaps: [...bfest.gaps, { key: 'artistInstagram', label: 'Instagram for @a', handles: ['a'] }] }, [{ title: 'Show' }]),
+      ...items({ ...bfest, type: 'Festival', isFestival: true }),
+    ]
       .flatMap(i => i.tool.match(/[a-z]+_[a-z_]+/g) ?? [])
       .filter(n => !['venue_handle', 'venue_name', 'venue_address', 'ticket_url'].includes(n))
     expect(named.length).toBeGreaterThan(5)
@@ -83,6 +86,21 @@ describe('setupChecklist', () => {
     ])
     expect(n).toEqual(['Programme items without an artist'])
     expect(items({ venueUsername: 'v', description: 'd', gaps: [], flyer: { ...noFlyer, kept: true } }, [{ title: 'Burlesque show' }, { title: 'Belly dance', with: ['leyla'] }])[0]!.detail).toBe('“Burlesque show”')
+  })
+
+  it('a festival asks for the content plan, not one flyer that would list the programme', () => {
+    const fest = { ...bfest, type: 'Festival', isFestival: true }
+    const list = items(fest)
+    expect(list.map(i => i.item)).not.toContain('No flyer yet')
+    const plan = list.find(i => i.item === 'No content plan yet')
+    expect(plan).toMatchObject({ tool: 'plan_posts' })
+    expect(plan!.hint).toMatch(/not one flyer/)
+    expect(plan!.hint).toMatch(/plan_posts/)
+    const drafted = items({ ...fest, contentPlan: { drafted: true } })
+    expect(drafted.map(i => i.item)).not.toContain('No content plan yet')
+    expect(drafted.map(i => i.item)).not.toContain('No flyer yet')
+    expect(setupNext(list, true)).toMatch(/content plan/)
+    expect(setupNext(list, true)).not.toMatch(/and the flyer/)
   })
 
   it('a flyer still painting points at flyer_status; a ready one becomes the cover hint', () => {
