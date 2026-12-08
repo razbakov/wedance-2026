@@ -47,7 +47,7 @@ function websiteOf(page: SessionPage): string {
   if (page.site.unreadable) return `@${handle}: could not be read`
   const address = plain(page.site.address, 200)
   const domain = page.site.domain ? plain(page.site.domain, 200) : ''
-  if (!page.site.published) return `@${handle}: draft at ${address}`
+  if (!page.site.published) return `@${handle}: draft. Its public address returns 404. get_my_site returns preview_url`
   return domain ? `@${handle}: published at ${domain} (also ${address})` : `@${handle}: published at ${address}`
 }
 
@@ -67,7 +67,7 @@ export function sessionCard(account: SessionAccount, opts: { canEditSite: boolea
       ? `Website: ${account.pages.map(websiteOf).join('; ')}.`
       : 'Website: none on this connection.'
   const how = opts.canEditSite
-    ? 'A website is sections on that page (texts, images, look), edited with get_my_site and update_my_site. It is not a codebase, a template, or a GitHub project.'
+    ? 'A website is sections on that page (texts, images, look), edited with get_my_site and update_my_site. update_my_site with start builds the first draft in one save. A draft opens at preview_url from get_my_site. It is not a codebase, a template, or a GitHub project.'
     : 'A website is sections on that page (texts, images, look). It is not a codebase, a template, or a GitHub project. This connection cannot edit it. Send them to the page editor on WeDance.'
   return [
     `Signed in as ${who}. This is the account; do not look them up with find_pages.`,

@@ -6,8 +6,9 @@
  * texts merge per language. Pure, for tests.
  */
 import { z } from 'zod'
-import { SECTION_INFO, SECTION_KINDS, newId, profileSiteSchema, siteSectionSchema, type L10n, type ProfileSite, type SiteSection, type SiteLegal, type SiteThemeSettings } from '../../shared/types/profileSite'
+import { SECTION_INFO, SECTION_KINDS, SITE_LOCALES, newId, profileSiteSchema, siteSectionSchema, type L10n, type ProfileSite, type SiteSection, type SiteLegal, type SiteThemeSettings } from '../../shared/types/profileSite'
 import { SITE_FONTS, SITE_THEMES } from '../../shared/utils/siteThemes'
+import { ARTIST_EVENT_TYPE_LABELS, type ArtistEventType } from '../../shared/utils/artistSearch'
 
 /** Section fields that hold text per language ({ en: '…', de: '…' }). */
 const L10N_FIELDS = ['navLabel', 'eyebrow', 'title', 'titleAccent', 'body', 'address', 'promoLabel'] as const
@@ -173,6 +174,95 @@ export function applySitePatch(site: ProfileSite, patch: SitePatch): ProfileSite
 }
 
 export { siteChanges } from '../../shared/utils/siteDiff'
+
+/** What a page already says about itself. The first draft uses only this. */
+export type SiteProfile = {
+  username: string
+  name: string
+  type?: string | null
+  bio?: string | null
+  city?: string | null
+  photo?: string | null
+  styles?: string[] | null
+  roles?: string[] | null
+  languages?: string[] | null
+  socials?: { platform?: string | null; url?: string | null }[] | null
+  videos?: { url?: string | null }[] | null
+  eventTypes?: string[] | null
+}
+
+const SITE_LOCALE = new Set<string>(SITE_LOCALES)
+
+function siteLocales(languages: string[] | null | undefined): string[] {
+  const picked = [...new Set((languages ?? []).map(l => l.toLowerCase()).filter(l => SITE_LOCALE.has(l)))].slice(0, 10)
+  return picked.length ? picked : ['en']
+}
+
+function eventsTitle(p: SiteProfile): string {
+  if (p.type === 'artist') return 'Concerts'
+  const roles = (p.roles ?? []).map(r => r.toLowerCase())
+  if (roles.includes('teacher') || roles.includes('school')) return 'Classes'
+  if (p.type === 'venue') return 'What’s on'
+  return 'Events'
+}
+
+/**
+ * The first draft, in the shape of the artist sites that already work:
+ * hero, concerts from WeDance, the page’s own story, a video when it has one,
+ * services it listed, a sign-up, and its social links. Nothing is written
+ * that the page did not already say.
+ */
+export function artistSite(p: SiteProfile): ProfileSite {
+  const locales = siteLocales(p.languages)
+  const text = (s: string): L10n => Object.fromEntries(locales.map(l => [l, s]))
+  const name = p.name.trim() || p.username
+  const https = (url: string | null | undefined) => !!url && /^https?:\/\//i.test(url)
+  const socials = (p.socials ?? []).filter(s => https(s.url))
+  const instagram = socials.find(s => s.platform?.toLowerCase() === 'instagram')
+  const video = (p.videos ?? []).find(v => https(v.url))?.url ?? undefined
+  const line = [p.city?.trim(), ...(p.styles ?? []).map(s => s.trim()).filter(Boolean).slice(0, 3)].filter(Boolean).join(' · ')
+  const offers = (p.eventTypes ?? [])
+    .map(t => ARTIST_EVENT_TYPE_LABELS[t as ArtistEventType])
+    .filter((label): label is string => !!label)
+
+  const sections: SiteSection[] = [{
+    id: 'hero', kind: 'hero', title: text(name),
+    ...(line ? { body: text(line) } : {}),
+    ...(p.photo && https(p.photo) ? { image: p.photo } : {}),
+    buttons: [
+      ...(instagram ? [{ label: text('Instagram'), url: instagram.url! }] : []),
+      { label: text('Get in touch'), url: '#signup' },
+    ],
+  }, {
+    id: 'events', kind: 'events', anchor: 'events', navLabel: text(eventsTitle(p)), title: text(eventsTitle(p)),
+  }]
+
+  const bio = p.bio?.trim()
+  if (bio) sections.push({ id: 'story', kind: 'text', anchor: 'about', navLabel: text('About'), title: text(name), body: text(bio) })
+  if (video) sections.push({ id: 'video', kind: 'video', anchor: 'video', navLabel: text('Watch'), title: text(name), video })
+  if (offers.length) sections.push({
+    id: 'services', kind: 'cards', anchor: 'services', navLabel: text('Services'), title: text('Services'),
+    items: offers.map(label => ({ id: newId(), title: text(label) })),
+  })
+  sections.push({
+    id: 'signup', kind: 'signup', anchor: 'signup', navLabel: text('Book'),
+    title: text(`Want ${name} in your city?`), city: {}, hidePromo: true,
+  })
+  if (socials.length) sections.push({
+    id: 'contact', kind: 'cta', anchor: 'contact', navLabel: text('Contact'),
+    title: text('Listen and get in touch'),
+    buttons: socials.slice(0, 4).map(s => ({
+      label: text(s.platform ? s.platform.charAt(0).toUpperCase() + s.platform.slice(1).toLowerCase() : 'Link'),
+      url: s.url!,
+    })),
+  })
+
+  return {
+    locales, published: false, sections,
+    theme: { preset: p.type === 'artist' ? 'havana-wine' : 'night-gold', font: 'playfair' },
+    seo: { title: text(name), ...(line ? { description: text(line) } : {}) },
+  }
+}
 
 /** Section kinds for the assistant: what each is for and its fields. */
 export const sectionKinds = Object.fromEntries(Object.entries(SECTION_INFO).map(([k, v]) => [k, { label: v.label, hint: v.hint, fields: v.fields, ...(v.items ? { items: v.items } : {}) }]))

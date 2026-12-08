@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import type { ProfileSite } from '../../shared/types/profileSite'
-import { applySitePatch, mergeL10n, siteChanges, SitePatchError } from './site'
+import { applySitePatch, artistSite, mergeL10n, siteChanges, SitePatchError } from './site'
+import { profileSiteSchema } from '../../shared/types/profileSite'
 import { TOOLS } from './tools'
 import { quoteUntrusted } from './format'
 
@@ -98,6 +99,48 @@ describe('applySitePatch', () => {
   })
 })
 
+describe('artistSite', () => {
+  const dora = {
+    username: 'dora_cubanmusic', name: 'Dora', type: 'artist' as const, city: 'Munich',
+    bio: 'Pianist and singer from Havana.', photo: 'https://img/dora.jpg', styles: ['Cuban music'],
+    languages: ['en', 'de', 'xx'], roles: ['performer'], eventTypes: ['wedding'],
+    socials: [{ platform: 'instagram', url: 'https://instagram.com/dora_cubanmusic' }],
+    videos: [{ url: 'https://youtu.be/abc' }],
+  }
+
+  it('builds the artist page from the profile, in the profile’s languages, and invents no biography', () => {
+    const site = artistSite(dora)
+    expect(profileSiteSchema.safeParse(site).success).toBe(true)
+    expect(site.published).toBe(false)
+    expect(site.locales).toEqual(['en', 'de'])
+    expect(site.theme).toEqual({ preset: 'havana-wine', font: 'playfair' })
+    expect(site.sections.map(s => s.kind)).toEqual(['hero', 'events', 'text', 'video', 'cards', 'signup', 'cta'])
+    expect(site.sections[0]).toMatchObject({ title: { en: 'Dora', de: 'Dora' }, image: 'https://img/dora.jpg', body: { en: 'Munich · Cuban music' } })
+    expect(site.sections[0]!.buttons!.map(b => b.url)).toEqual(['https://instagram.com/dora_cubanmusic', '#signup'])
+    expect(site.sections[1]).toMatchObject({ kind: 'events', title: { en: 'Concerts' } })
+    expect(site.sections[2]).toMatchObject({ kind: 'text', body: { en: 'Pianist and singer from Havana.' } })
+    expect(site.sections[3]).toMatchObject({ kind: 'video', video: 'https://youtu.be/abc' })
+    expect(site.sections[4]!.items!.map(i => i.title!.en)).toEqual(['Wedding'])
+    expect(site.sections[5]).toMatchObject({ kind: 'signup', title: { en: 'Want Dora in your city?' }, hidePromo: true })
+    expect(site.sections[6]!.buttons![0]!.url).toBe('https://instagram.com/dora_cubanmusic')
+  })
+
+  it('leaves out story, video, services and contact when the profile has none', () => {
+    const site = artistSite({ username: 'ada', name: 'Ada', type: 'artist' })
+    expect(site.sections.map(s => s.kind)).toEqual(['hero', 'events', 'signup'])
+    expect(site.sections[0]).not.toHaveProperty('body')
+    expect(site.sections[0]).not.toHaveProperty('image')
+    expect(site.locales).toEqual(['en'])
+  })
+
+  it('names the events block for a teacher, a venue and an organiser', () => {
+    expect(artistSite({ username: 't', name: 'T', type: 'organizer', roles: ['teacher'] }).sections[1]!.title).toEqual({ en: 'Classes' })
+    expect(artistSite({ username: 'v', name: 'V', type: 'venue' }).sections[1]!.title).toEqual({ en: 'What’s on' })
+    expect(artistSite({ username: 'o', name: 'O', type: 'organizer' }).sections[1]!.title).toEqual({ en: 'Events' })
+    expect(artistSite({ username: 'o', name: 'O', type: 'organizer' }).theme).toEqual({ preset: 'night-gold', font: 'playfair' })
+  })
+})
+
 describe('siteChanges (the preview)', () => {
   it('lists what changes: field from → to, added, removed, order', () => {
     const before = site()
@@ -114,16 +157,24 @@ describe('siteChanges (the preview)', () => {
 describe('MCP site tools', () => {
   const tool = (name: string) => TOOLS.find(t => t.name === name)!
   const args = (name: string, raw: Record<string, unknown>) => z.object(tool(name).input).parse(raw)
-  function fake(stored: ProfileSite | null = site()) {
+  function fake(stored: ProfileSite | null = site(), profile?: Record<string, unknown>) {
     const saved: any[] = []
     const businessSite = {
-      get: async () => ({ profile: { username: 'salsaschool', name: 'Salsa School' }, site: stored ?? { locales: ['en'], sections: [] }, exists: !!stored, updatedAt: null }),
-      save: async (i: any) => { saved.push(i); return { updatedAt: new Date('2026-11-05T12:00:00Z') } },
+      get: async () => ({
+        profile: { username: 'salsaschool', name: 'Salsa School' },
+        site: stored ?? { locales: ['en'], sections: [], published: false },
+        exists: !!stored, updatedAt: null, hostedUrl: 'https://sites.wedance.vip/salsaschool',
+      }),
+      save: async (i: any) => { saved.push(i); return { updatedAt: new Date('2026-11-05T12:00:00Z'), unchanged: false, versionId: 'v1', summary: ['Saved'] } },
+      previewLink: async () => ({ previewUrl: 'https://sites.wedance.vip/salsaschool?preview=tok', url: 'https://sites.wedance.vip/salsaschool' }),
     }
-    const business = { myProfiles: async () => ({ managed: [
-      { username: 'salsaschool', name: 'Salsa School', type: 'organizer', role: 'owner', hasSite: true, siteDomain: 'https://salsaschool.example' },
-      { username: 'other', name: 'Other', type: 'artist', role: 'owner', hasSite: false, siteDomain: null },
-    ] }) }
+    const business = {
+      myProfiles: async () => ({ managed: [
+        { username: 'salsaschool', name: 'Salsa School', type: 'organizer', role: 'owner', hasSite: true, siteDomain: 'https://salsaschool.example' },
+        { username: 'other', name: 'Other', type: 'artist', role: 'owner', hasSite: false, siteDomain: null },
+      ] }),
+      get: async () => ({ username: 'salsaschool', name: 'Salsa School', type: 'artist', bio: 'We teach.', city: 'Munich', photo: 'https://img/hero.jpg', styles: ['Salsa'], roles: [], languages: ['en'], socials: [{ platform: 'instagram', url: 'https://instagram.com/salsaschool' }], videos: [], eventTypes: [], ...profile }),
+    }
     return { saved, t: { caller: { businessSite, business, auth: { me: async () => ({ name: 'Ada', username: 'ada' }) } }, ctx: { scopes: ['business:read'] }, origin: 'https://2026.wedance.vip' } as any }
   }
 
@@ -134,12 +185,19 @@ describe('MCP site tools', () => {
     expect(r.pages[1].website).toBeNull()
   })
 
-  it('update_my_site is two-step and its preview shows the change', async () => {
-    expect(tool('update_my_site').confirm).toBe(true)
-    const { t, saved } = fake()
-    const p: any = await tool('update_my_site').preview!(t, args('update_my_site', { profile: '@salsaschool', sections: [{ id: 'about', body: { en: 'We teach salsa.' } }] }))
+  it('asks before a live edit or a publish, and saves a draft without asking', async () => {
+    const confirm = tool('update_my_site').confirm
+    expect(typeof confirm).toBe('function')
+    const draft = { ...site(), published: false }
+    const live = fake()
+    const quiet = fake(draft)
+    const ask = confirm as (t: any, a: any) => Promise<boolean>
+    expect(await ask(quiet.t, args('update_my_site', { profile: 'salsaschool', sections: [{ id: 'about', body: { en: 'We teach salsa.' } }] }))).toBe(false)
+    expect(await ask(live.t, args('update_my_site', { profile: 'salsaschool', sections: [{ id: 'about', body: { en: 'We teach salsa.' } }] }))).toBe(true)
+    expect(await ask(quiet.t, args('update_my_site', { profile: 'salsaschool', published: true }))).toBe(true)
+    const p: any = await tool('update_my_site').preview!(live.t, args('update_my_site', { profile: '@salsaschool', sections: [{ id: 'about', body: { en: 'We teach salsa.' } }] }))
     expect(p.changed[0].changes.body).toEqual({ from: { en: 'We teach.' }, to: { en: 'We teach salsa.' } })
-    expect(saved).toEqual([])
+    expect(live.saved).toEqual([])
   })
 
   it('update_my_site saves the patched site, other sections untouched', async () => {
@@ -154,6 +212,39 @@ describe('MCP site tools', () => {
   it('a bad patch is a BAD_REQUEST, nothing saved', async () => {
     const { t, saved } = fake()
     await expect(tool('update_my_site').run(t, args('update_my_site', { profile: 'salsaschool', remove_sections: ['nope'] }))).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    expect(saved).toEqual([])
+  })
+
+  it('get_my_site gives a draft its preview link and a published site its address', async () => {
+    const draft: any = await tool('get_my_site').run(fake({ ...site(), published: false }).t, args('get_my_site', { profile: 'salsaschool' }))
+    expect(draft.address).toBe('https://sites.wedance.vip/salsaschool')
+    expect(draft.preview_url).toBe('https://sites.wedance.vip/salsaschool?preview=tok')
+    expect(draft.link).toBe(draft.preview_url)
+    expect(draft.published).toBe(false)
+    expect(draft.link_note).toMatch(/404/)
+    const live: any = await tool('get_my_site').run(fake().t, args('get_my_site', { profile: 'salsaschool' }))
+    expect(live.published).toBe(true)
+    expect(live.link).toBe(live.address)
+    const none: any = await tool('get_my_site').run(fake(null).t, args('get_my_site', { profile: 'salsaschool' }))
+    expect(none.exists).toBe(false)
+    expect(none.preview_url).toBeNull()
+    expect(none.link).toBeNull()
+  })
+
+  it('start builds the first draft in one save and returns the preview link', async () => {
+    const { t, saved } = fake(null)
+    const r: any = await tool('update_my_site').run(t, args('update_my_site', { profile: 'salsaschool', start: true }))
+    expect(saved[0].site.sections.map((s: any) => s.kind)).toEqual(['hero', 'events', 'text', 'signup', 'cta'])
+    expect(saved[0].site.published).toBe(false)
+    expect(saved[0].site.sections[2].body.en).toBe('We teach.')
+    expect(r.link).toBe('https://sites.wedance.vip/salsaschool?preview=tok')
+    expect(r.link_note).toMatch(/404/)
+    expect(r.next).toMatch(/[Ss]top/)
+  })
+
+  it('refuses to start over a site that already has sections', async () => {
+    const { t, saved } = fake()
+    await expect(tool('update_my_site').run(t, args('update_my_site', { profile: 'salsaschool', start: true }))).rejects.toMatchObject({ code: 'BAD_REQUEST' })
     expect(saved).toEqual([])
   })
 

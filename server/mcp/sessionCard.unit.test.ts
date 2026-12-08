@@ -16,7 +16,7 @@ describe('sessionCard', () => {
     expect(lines[0]).toBe('Signed in as Dora Torres (@dora-torres). This is the account; do not look them up with find_pages.')
     expect(lines[1]).toBe('Pages: Dora Torres (@dora-torres, artist).')
     expect(lines[2]).toBe('Website: @dora-torres: none yet.')
-    expect(lines[3]).toBe('A website is sections on that page (texts, images, look), edited with get_my_site and update_my_site. It is not a codebase, a template, or a GitHub project.')
+    expect(lines[3]).toBe('A website is sections on that page (texts, images, look), edited with get_my_site and update_my_site. update_my_site with start builds the first draft in one save. A draft opens at preview_url from get_my_site. It is not a codebase, a template, or a GitHub project.')
   })
 
   it('says where a draft and a published site live', () => {
@@ -27,7 +27,7 @@ describe('sessionCard', () => {
         { handle: 'club', name: 'Club', type: 'organizer', site: { published: true, address: 'https://sites.wedance.vip/club', domain: 'https://club.example' } },
       ],
     }, { canEditSite: true })
-    expect(card.split('\n')[2]).toBe('Website: @dora-torres: draft at https://sites.wedance.vip/dora-torres; @club: published at https://club.example (also https://sites.wedance.vip/club).')
+    expect(card.split('\n')[2]).toBe('Website: @dora-torres: draft. Its public address returns 404. get_my_site returns preview_url; @club: published at https://club.example (also https://sites.wedance.vip/club).')
   })
 
   it('keeps a name with a line break on one line', () => {
