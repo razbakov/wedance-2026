@@ -493,6 +493,8 @@ export const businessRouter = router({
         photo: p.photo ?? null,
         photos: p.photos ?? [],
         socials: p.socials ?? [],
+        videos: p.videos ?? [],
+        languages: p.languages ?? [],
         instagramAliases: (p.instagramAliases ?? []) as string[],
         address: p.address ?? '',
         floorType: p.floorType ?? '',
