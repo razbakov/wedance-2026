@@ -4,7 +4,8 @@ import type { ProfileSite } from '../../shared/types/profileSite'
 import { applySitePatch, artistSite, mergeL10n, siteChanges, SitePatchError } from './site'
 import { profileSiteSchema } from '../../shared/types/profileSite'
 import { TOOLS } from './tools'
-import { quoteUntrusted } from './format'
+import { dataText, ok, quoteUntrusted } from './format'
+import { SITE_PHOTO_RULE, SITE_WIDGET_URI, siteWidgetHtml } from './siteWidget'
 
 const site = (): ProfileSite => ({
   domain: 'https://salsaschool.example',
@@ -222,6 +223,14 @@ describe('MCP site tools', () => {
     expect(draft.link).toBe(draft.preview_url)
     expect(draft.published).toBe(false)
     expect(draft.link_note).toMatch(/404/)
+    expect(draft.photo).toBe('https://img/hero.jpg')
+    expect(draft.photo_rule).toBe(SITE_PHOTO_RULE)
+    const text = dataText(draft)
+    expect(text).toContain('Do not search the web for a photo')
+    expect(text).not.toContain('"photo_rule": {')
+    expect(ok(draft).structuredContent).toEqual({
+      photo: 'https://img/hero.jpg', link: draft.link, published: false, photo_rule: SITE_PHOTO_RULE,
+    })
     const live: any = await tool('get_my_site').run(fake().t, args('get_my_site', { profile: 'salsaschool' }))
     expect(live.published).toBe(true)
     expect(live.link).toBe(live.address)
@@ -229,6 +238,11 @@ describe('MCP site tools', () => {
     expect(none.exists).toBe(false)
     expect(none.preview_url).toBeNull()
     expect(none.link).toBeNull()
+    expect(none.photo).toBeNull()
+    expect(none.photo_rule).toMatch(/different person/)
+    const bare = { ...site(), published: false, sections: [{ id: 'hero', kind: 'hero' as const, title: { en: 'Hi' }, image: 'http://not-secure/a.jpg' }] }
+    const unsafe: any = await tool('get_my_site').run(fake(bare).t, args('get_my_site', { profile: 'salsaschool' }))
+    expect(unsafe.photo).toBeNull()
   })
 
   it('start builds the first draft in one save and returns the preview link', async () => {
@@ -240,6 +254,19 @@ describe('MCP site tools', () => {
     expect(r.link).toBe('https://sites.wedance.vip/salsaschool?preview=tok')
     expect(r.link_note).toMatch(/404/)
     expect(r.next).toMatch(/[Ss]top/)
+    expect(r.photo).toBe('https://img/hero.jpg')
+    expect(r.photo_rule).toMatch(/Do not search the web/)
+  })
+
+  it('the website tools carry a chat card that shows only the page photo', () => {
+    for (const name of ['get_my_site', 'update_my_site']) {
+      const meta = tool(name).meta as { ui: { resourceUri: string } }
+      expect(meta.ui.resourceUri).toBe(SITE_WIDGET_URI)
+    }
+    const html = siteWidgetHtml()
+    expect(html).toContain('ui/notifications/tool-result')
+    expect(html).not.toMatch(/<img[^>]*src=/)
+    expect(html).not.toContain('http://')
   })
 
   it('refuses to start over a site that already has sections', async () => {

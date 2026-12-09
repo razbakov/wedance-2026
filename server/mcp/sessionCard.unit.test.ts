@@ -16,7 +16,7 @@ describe('sessionCard', () => {
     expect(lines[0]).toBe('Signed in as Dora Torres (@dora-torres). This is the account; do not look them up with find_pages.')
     expect(lines[1]).toBe('Pages: Dora Torres (@dora-torres, artist).')
     expect(lines[2]).toBe('Website: @dora-torres: none yet.')
-    expect(lines[3]).toBe('A website is sections on that page (texts, images, look), edited with get_my_site and update_my_site. update_my_site with start builds the first draft in one save. A draft opens at preview_url from get_my_site. It is not a codebase, a template, or a GitHub project.')
+    expect(lines[3]).toBe('A website is sections on that page (texts, images, look), edited with get_my_site and update_my_site. update_my_site with start builds the first draft in one save. A draft opens at preview_url from get_my_site. The only picture is the photo field on this result. Do not search the web for a photo. Any other image is a different person. Show link and stop. It is not a codebase, a template, or a GitHub project.')
   })
 
   it('says where a draft and a published site live', () => {
@@ -65,6 +65,8 @@ describe('mcpInstructions', () => {
   it('appends the card under the standing instructions', () => {
     const text = mcpInstructions(dora, true)
     expect(text).toContain('WeDance is a dance community platform')
+    expect(text).toContain('Do not search the web for a photo')
+    expect(mcpInstructions(null)).toContain('Do not search the web for a photo')
     expect(text).toContain('Signed in as Dora Torres (@dora-torres)')
   })
 })

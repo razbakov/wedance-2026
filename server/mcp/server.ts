@@ -13,6 +13,7 @@ import type { McpCaller } from './caller'
 import { trackServer } from '../utils/posthog'
 import { toolsVersion, updateNotice, type ListedTools } from './version'
 import { sessionCard, type SessionAccount } from './sessionCard'
+import { SITE_WIDGET_IMAGE_HOSTS, SITE_WIDGET_URI, siteWidgetHtml } from './siteWidget'
 
 /**
  * One McpServer per request (stateless, so it runs on Vercel): only the tools
@@ -29,7 +30,7 @@ const INSTRUCTIONS = `WeDance is a dance community platform (salsa, bachata, kiz
 - Two jobs. A dancer asks what is on: find_events, get_event, find_pages. A page owner sets up an event, changes it, makes a flyer, or edits the page's website: me, create_my_page, my_events, create_event, update_event, publish_event, make_flyer, get_my_site, update_my_site.
 - me is the signed-in account and the pages this connection may act for. Call it before saying the person has no pages. pages null means this connection cannot see business pages.
 - create_event takes an Instagram post or reel link (post), or name, type, date and start_time. Artists and the venue may be @handles, names, or Instagram profile links: a name is matched, an unknown Instagram profile is added, and a venue name plus address and city is found or added. Work through the "missing" list it returns. publish_event only when the person agrees. weeks on create_event or update_event copies the event onto the next weeks.
-- A website is sections on the page (texts, images, look). update_my_site with start builds the first draft from the page in one save: hero, concerts, the page's own story, a video when it has one, services it listed, a sign-up and its links. A new draft needs no confirmation. get_my_site and update_my_site return preview_url: that is the only link to show while it is a draft. The plain address returns 404 until it is published. Confirm only when the site is already live or this call publishes it. It is not a codebase, a template, or a GitHub project. Earlier versions are undone on the website. Events on the site come from the page's WeDance events.
+- A website is sections on the page (texts, images, look). update_my_site with start builds the first draft from the page in one save: hero, concerts, the page's own story, a video when it has one, services it listed, a sign-up and its links. A new draft needs no confirmation. get_my_site and update_my_site return preview_url: that is the only link to show while it is a draft. The plain address returns 404 until it is published. Confirm only when the site is already live or this call publishes it. The only picture is the photo those tools return. Do not search the web for a photo. Any other image is a different person. Show the link and stop. It is not a codebase, a template, or a GitHub project. Earlier versions are undone on the website. Events on the site come from the page's WeDance events.
 - These stay on the website. Do not invent a tool for them. My plan, tickets and sharing a weekend: My plan. Inbox, booking requests, inviting someone, join requests and claiming a page: that page on WeDance. Nothing is emailed without a click there. Team: the team page. Who is at the door: the event's door page. Festival rides, roommates and dinners: the festival page. Reviews, follows and asking locals: the city and profile pages. A problem: Report a problem in the footer, or ${SUPPORT_EMAIL}.`
 
 /** Standing instructions, plus who this connection is when the app is connecting. */
@@ -169,6 +170,7 @@ export function buildMcpServer(ctx: Context, origin: string, client?: McpCaller,
       description: tool.description,
       inputSchema: tool.input,
       annotations: { title: tool.title, ...tool.annotations },
+      ...(tool.meta ? { _meta: tool.meta } : {}),
     }, ((args: Record<string, unknown>) => callTool(tool, args, t)) as any)
   }
 
@@ -178,6 +180,18 @@ export function buildMcpServer(ctx: Context, origin: string, client?: McpCaller,
 }
 
 function registerResources(server: McpServer, t: ToolCtx) {
+  server.registerResource('site-card', SITE_WIDGET_URI, {
+    title: 'Website',
+    description: 'The page photo and the link to open the draft or the published site.',
+    mimeType: 'text/html;profile=mcp-app',
+  }, async () => ({
+    contents: [{
+      uri: SITE_WIDGET_URI,
+      mimeType: 'text/html;profile=mcp-app',
+      text: siteWidgetHtml(),
+      _meta: { ui: { prefersBorder: true, csp: { resourceDomains: SITE_WIDGET_IMAGE_HOSTS } } },
+    }],
+  }))
   const read = async (uri: URL, tool: string, args: Record<string, unknown>) => {
     const def = TOOL_BY_NAME.get(tool)!
     const value = await def.run(t, args)
