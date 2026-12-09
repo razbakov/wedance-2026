@@ -68,8 +68,24 @@ export interface ToolResult {
   isError?: boolean
 }
 
+/** The chat card reads this. The model still reads the full text result. */
+function siteCard(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object' || !('photo_rule' in value)) return undefined
+  const v = value as Record<string, unknown>
+  return {
+    photo: typeof v.photo === 'string' && v.photo.startsWith('https://') ? v.photo : null,
+    link: typeof v.link === 'string' && v.link.startsWith('https://') ? v.link : null,
+    published: v.published === true,
+    photo_rule: typeof v.photo_rule === 'string' ? v.photo_rule : '',
+  }
+}
+
 export function ok(value: unknown): ToolResult {
-  return { content: [{ type: 'text', text: dataText(value) }] }
+  const card = siteCard(value)
+  return {
+    content: [{ type: 'text', text: dataText(value) }],
+    ...(card ? { structuredContent: card } : {}),
+  }
 }
 
 export function fail(message: string): ToolResult {

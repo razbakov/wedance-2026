@@ -3,6 +3,7 @@ import type { Context } from '../trpc/context'
 import { hasScope } from '../oauth/config'
 import { isPublished, type ProfileSite } from '../../shared/types/profileSite'
 import { hostedSiteUrl } from '../../shared/utils/hostedSite'
+import { SITE_PHOTO_RULE } from './siteWidget'
 
 /**
  * Who this connection is, written into the MCP instructions when the app
@@ -67,8 +68,8 @@ export function sessionCard(account: SessionAccount, opts: { canEditSite: boolea
       ? `Website: ${account.pages.map(websiteOf).join('; ')}.`
       : 'Website: none on this connection.'
   const how = opts.canEditSite
-    ? 'A website is sections on that page (texts, images, look), edited with get_my_site and update_my_site. update_my_site with start builds the first draft in one save. A draft opens at preview_url from get_my_site. It is not a codebase, a template, or a GitHub project.'
-    : 'A website is sections on that page (texts, images, look). It is not a codebase, a template, or a GitHub project. This connection cannot edit it. Send them to the page editor on WeDance.'
+    ? `A website is sections on that page (texts, images, look), edited with get_my_site and update_my_site. update_my_site with start builds the first draft in one save. A draft opens at preview_url from get_my_site. ${SITE_PHOTO_RULE} It is not a codebase, a template, or a GitHub project.`
+    : `A website is sections on that page (texts, images, look). ${SITE_PHOTO_RULE} It is not a codebase, a template, or a GitHub project. This connection cannot edit it. Send them to the page editor on WeDance.`
   return [
     `Signed in as ${who}. This is the account; do not look them up with find_pages.`,
     pages,
