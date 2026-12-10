@@ -18,6 +18,7 @@ import { TRPCError } from '@trpc/server'
 import { fitChatgptTools } from './budget'
 import type { ProfileSite } from '../../shared/types/profileSite'
 import { artistMatchesSearch } from '../../shared/utils/artistSearch'
+import { SITE_PHOTO_RULE, siteWidgetMeta } from './siteWidget'
 
 /** A site patch from tool args; a bad patch is the caller's error, not a crash. */
 function sitePatchOrError(site: ProfileSite, a: SitePatch): ProfileSite {
@@ -27,8 +28,16 @@ function sitePatchOrError(site: ProfileSite, a: SitePatch): ProfileSite {
   }
 }
 
+/** The hero image, when it is a real https URL. Anything else is not a picture of this page. */
+function pagePhoto(site: { sections?: { kind?: string; image?: unknown }[] } | null | undefined): string | null {
+  for (const s of site?.sections ?? []) {
+    if (s.kind === 'hero' && typeof s.image === 'string' && s.image.startsWith('https://')) return s.image
+  }
+  return null
+}
+
 /** address is the public URL. link is the preview while the working copy is not what visitors see. */
-function siteLinks(exists: boolean, published: boolean, draftAhead: boolean, address: string, previewUrl: string) {
+function siteLinks(exists: boolean, published: boolean, draftAhead: boolean, address: string, previewUrl: string, photo: string | null) {
   const live = exists && published
   const showPreview = exists && (!live || draftAhead)
   return {
@@ -37,6 +46,8 @@ function siteLinks(exists: boolean, published: boolean, draftAhead: boolean, add
     unpublished_changes: exists && draftAhead,
     preview_url: exists ? previewUrl : null,
     link: showPreview ? previewUrl : live ? address : null,
+    photo,
+    photo_rule: SITE_PHOTO_RULE,
     link_note: !exists
       ? 'No website yet. update_my_site with start: true builds the first draft in one save.'
       : draftAhead
@@ -98,6 +109,8 @@ export interface ToolDef {
   anyAuth?: boolean
   /** What the user is asked to approve. Required for confirm tools. */
   preview?: (t: ToolCtx, args: any) => Promise<unknown>
+  /** Chat card. Set on the website tools so the picture in the chat is the page's own. */
+  meta?: Record<string, unknown>
 }
 
 // --- annotation presets -----------------------------------------------------
@@ -645,14 +658,15 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'get_my_site', title: 'Read my website', scopes: ['business:read'], business: true, annotations: READ,
-    description: 'The page’s own website when WeDance runs it. Returns the sections, texts per language, whether it is published, and the looks and fonts. link is the URL to give the person: preview_url while it is a draft or has unpublished changes (the plain address keeps the last published version, or returns 404 until the first publish), and address once it is published and the draft matches it. exists: false = no site yet (update_my_site with start builds one). Events on the site come from the page’s WeDance events.',
+    description: 'The page’s own website when WeDance runs it. Returns the sections, texts per language, whether it is published, and the looks and fonts. link is the URL to give the person: preview_url while it is a draft or has unpublished changes (the plain address keeps the last published version, or returns 404 until the first publish), and address once it is published and the draft matches it. exists: false = no site yet (update_my_site with start builds one). Obey photo_rule: photo is the only picture. Do not search the web for one. Events on the site come from the page’s WeDance events.',
     input: { profile },
+    meta: siteWidgetMeta(),
     run: async (t, a) => {
       const r: any = await t.caller.businessSite.get({ username: a.profile })
       const preview: any = r.exists ? await t.caller.businessSite.previewLink({ username: a.profile }) : null
       return {
         page: r.profile, exists: r.exists, updatedAt: r.updatedAt,
-        ...siteLinks(!!r.exists, !!r.published, !!r.unpublishedChanges, r.hostedUrl, preview?.previewUrl ?? ''),
+        ...siteLinks(!!r.exists, !!r.published, !!r.unpublishedChanges, r.hostedUrl, preview?.previewUrl ?? '', pagePhoto(r.exists ? r.site : null)),
         domain: r.site.domain ?? null,
         site: r.site,
         section_kinds: sectionKinds,
@@ -664,13 +678,14 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'update_my_site', title: 'Edit my website', scopes: ['business:publish'], business: true, annotations: OUTWARD,
-    description: 'Change the page’s website, or build the first draft with start: true (hero, concerts or classes, the page’s own story, a video when it has one, services it listed, a sign-up and its links — one save, nothing invented). A save stays a draft, including an edit of a live site, and needs no confirmation. published: true publishes the draft; published: false takes the public site down. Those two preview first. Returns link: preview_url while it is a draft or has unpublished changes, the public address once published and the draft matches it. Show link and stop. This is the website. It is not a codebase, a template, or a GitHub project.',
+    description: 'Change the page’s website, or build the first draft with start: true (hero, concerts or classes, the page’s own story, a video when it has one, services it listed, a sign-up and its links — one save, nothing invented). A save stays a draft, including an edit of a live site, and needs no confirmation. published: true publishes the draft; published: false takes the public site down. Those two preview first. Returns link: preview_url while it is a draft or has unpublished changes, the public address once published and the draft matches it. Obey photo_rule. Show link and stop. This is the website. It is not a codebase, a template, or a GitHub project.',
     input: {
       profile, ...sitePatchInput, confirm_token: confirmToken,
       start: z.boolean().optional().describe('Build the first draft from this page in one save. Refuses when the site already has sections, unless replace is true.'),
       replace: z.boolean().optional().describe('With start: replace the sections that are there with a new draft from the page.'),
     },
     confirm: async (_t, a) => a.published === true || a.published === false,
+    meta: siteWidgetMeta(),
     preview: async (t, a) => {
       const built = await nextWebsite(t, a)
       return { page: built.page.name, domain: built.next.domain ?? null, ...siteChanges(built.current, built.next) }
@@ -690,12 +705,12 @@ export const TOOLS: ToolDef[] = [
         ahead = false
       }
       const preview: any = await t.caller.businessSite.previewLink({ username: a.profile })
-      const links = siteLinks(true, published, ahead, built.address, preview.previewUrl)
+      const links = siteLinks(true, published, ahead, built.address, preview.previewUrl, pagePhoto(built.next))
       return {
         saved: !saved.unchanged, updatedAt: saved.updatedAt, version_id: saved.versionId, changes: saved.summary,
         domain: built.next.domain ?? null, sections: built.next.sections.map(x => ({ id: x.id, kind: x.kind, hidden: !!x.hidden })),
         ...links,
-        next: published && !ahead ? 'Published. Show link.' : 'Saved as a draft. Show link and stop. Do not ask for another confirmation.',
+        next: published && !ahead ? `Published. Show link. ${SITE_PHOTO_RULE}` : `Saved as a draft. Show link and stop. Do not ask for another confirmation. ${SITE_PHOTO_RULE}`,
         undo: 'Earlier versions are on the website: Business → the page → website history.',
       }
     },
