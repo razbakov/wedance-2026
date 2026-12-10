@@ -1,7 +1,7 @@
 import { appRouter } from '../trpc'
 import type { Context } from '../trpc/context'
 import { hasScope } from '../oauth/config'
-import { isPublished, type ProfileSite } from '../../shared/types/profileSite'
+import type { ProfileSite } from '../../shared/types/profileSite'
 import { hostedSiteUrl } from '../../shared/utils/hostedSite'
 import { SITE_PHOTO_RULE } from './siteWidget'
 
@@ -37,7 +37,7 @@ export type SessionAccount = {
 type SessionReader = {
   auth: { me: () => Promise<{ name: string; username: string | null } | null> }
   business: { myProfiles: () => Promise<{ managed: { username: string; name: string; type: string; hasSite?: boolean; siteDomain?: string | null }[] }> }
-  businessSite: { get: (input: { username: string }) => Promise<{ exists: boolean; site: Pick<ProfileSite, 'published' | 'domain'>; hostedUrl: string }> }
+  businessSite: { get: (input: { username: string }) => Promise<{ exists: boolean; published: boolean; site: Pick<ProfileSite, 'domain'>; hostedUrl: string }> }
 }
 
 const plain = (value: string, max = 120) => value.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
@@ -102,7 +102,7 @@ export async function loadSessionAccount(ctx: Context, reader?: SessionReader): 
           const got = await api.businessSite.get({ username: p.username })
           if (got.exists) {
             site = {
-              published: isPublished(got.site),
+              published: got.published,
               address: got.hostedUrl || hostedSiteUrl(p.username),
               domain: got.site.domain || p.siteDomain || null,
             }

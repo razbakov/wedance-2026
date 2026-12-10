@@ -1664,9 +1664,12 @@ export const bookingInquiries = pgTable('booking_inquiries', {
 // The site renders GET /api/profiles/<username>/site.
 export const profileSites = pgTable('profile_sites', {
   profileId: uuid('profile_id').primaryKey().references(() => profiles.id, { onDelete: 'cascade' }),
+  /** The working copy: the editor, an AI app and preview links. Not what visitors see. */
   content: jsonb('content').$type<import('../../shared/types/profileSite').ProfileSite>().notNull(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
   updatedBy: uuid('updated_by').references(() => dancers.id, { onDelete: 'set null' }),
+  /** The history row visitors see. Empty: nothing is public. Saves do not move it. */
+  publishedVersionId: uuid('published_version_id').references((): any => profileSiteVersions.id, { onDelete: 'set null' }),
 })
 
 // Every saved version of a profile's website (0062): what it was, who saved it,

@@ -156,10 +156,13 @@ export const PROCEDURE_SCOPES: Record<string, Scope | null> = {
 
   // business:publish — goes public or reaches another person.
   'business.update': 'business:publish',
-  // update_my_site: goes live on the page's own website at once.
+  // update_my_site saves a draft. It does not change what visitors see.
   'businessSite.save': 'business:publish',
-  // restore_site_version: an earlier version goes live again.
+  // Restoring an earlier version makes it the draft again.
   'businessSite.restore': 'business:publish',
+  // The working copy becomes what visitors see, or the public site comes down.
+  'businessSite.publish': 'business:publish',
+  'businessSite.unpublish': 'business:publish',
   // merge_profiles (#458): moves a page's events, followers and team — publish, behind confirm.
   'business.merge': 'business:publish',
   'artistInvites.link': 'business:publish',

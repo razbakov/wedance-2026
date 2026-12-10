@@ -186,7 +186,7 @@ mix the two in one count. Server events also carry `$lib: 'wedance-server'` and 
 | `server_promo_kit_opened` | `referral.promoKit` | `event_id`, `profile_type`, `manager`, `has_link`, `has_flyer`, `painting`, `language`, `$groups` |
 | `server_venue_ask_sent` / `server_venue_ask_booked` / `server_venue_ask_unbooked` | `venueAsks.ask` / `book` / `unbook` | `event_id`, `venue`, `updated`, `guests`, `needs_count`, `venue_managed`, `has_offer`, `plan_items` (ask only), `$groups` |
 | `server_checked_in` | `attendance.checkIn` (door, organiser's id) | `event_id`, `is_festival`, `$groups` |
-| `server_site_saved` | `businessSite.save`, `businessSite.restore` (not when nothing changed) | `profile`, `profile_type`, `first_save`, `sections`, `locales`, `restored`, `$groups` |
+| `server_site_saved` | `businessSite.save`, `businessSite.restore`, `businessSite.publish` and the preview bar’s publish (not when nothing changed). A save is a draft; publish is what visitors then see | `profile`, `profile_type`, `first_save`, `sections`, `locales`, `restored`, `$groups` |
 | `server_instagram_connected` | `/api/meta/instagram/callback` (Meta's redirect, account saved) | `profile`, `profile_type`, `accounts_granted`, `$groups` |
 | `server_instagram_disconnected` | `instagram.disconnect` | `profile`, `profile_type`, `$groups` |
 | `server_instagram_post_published` | `instagram.publishPost` | `event_id`, `post_kind`, `format`, `to` (feed / story), `profile`, `$groups` |

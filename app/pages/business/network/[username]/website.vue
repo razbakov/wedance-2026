@@ -8,9 +8,10 @@
  * Three tabs: the page (an outline of sections + the one being edited),
  * settings (address, languages, search & sharing) and the welcome email. The
  * language being edited applies everywhere; every save is a version (History).
+ * A save stays a draft. Visitors keep seeing the published version until Publish.
  */
 import { Check, ExternalLink, Contact, History, ArrowLeft, Plus, LayoutList, Settings2, Mail, Languages, CircleAlert } from 'lucide-vue-next'
-import { SECTION_INFO, SITE_LOCALES, isPublished, missingTexts, newId, type ProfileSite, type SectionKind, type SiteSection } from '#shared/types/profileSite'
+import { SECTION_INFO, SITE_LOCALES, missingTexts, newId, type ProfileSite, type SectionKind, type SiteSection } from '#shared/types/profileSite'
 
 definePageMeta({ layout: 'business', wide: true })
 const route = useRoute()
@@ -23,6 +24,10 @@ const site = ref<ProfileSite | null>(null)
 const saved = ref('')
 const error = ref<string | null>(null)
 const savedAt = ref<Date | null>(null)
+/** Visitors can open the site. */
+const live = ref(false)
+/** The working copy is not what visitors see. */
+const pending = ref(false)
 const hostedUrl = ref('')
 const legalHints = ref<{ name: string; address: string; email: string; phone: string }>({ name: '', address: '', email: '', phone: '' })
 async function load() {
@@ -33,6 +38,8 @@ async function load() {
     legalHints.value = r.legalHints
     site.value = structuredClone(r.site) as ProfileSite
     saved.value = JSON.stringify(site.value)
+    live.value = r.published
+    pending.value = r.unpublishedChanges
     savedAt.value = r.updatedAt ? new Date(r.updatedAt) : null
     if (!site.value.locales.includes(lang.value)) lang.value = site.value.locales[0] ?? 'en'
     if (selected.value && !site.value.sections.some(s => s.id === selected.value)) selected.value = null
@@ -63,18 +70,39 @@ async function save() {
     const r = await $trpc.businessSite.save.mutate({ username: username.value, site: site.value as any })
     saved.value = JSON.stringify(site.value)
     savedAt.value = new Date(r.updatedAt)
+    live.value = r.published
+    pending.value = r.unpublishedChanges
     justSaved.value = true
     setTimeout(() => { justSaved.value = false }, 4000)
   } catch (e: any) { error.value = e?.message || 'Couldn’t save.' } finally { saving.value = false }
 }
-// Publishing saves everything, live; unpublishing makes it a draft again (both are versions in History).
-const published = computed(() => !!site.value && isPublished(site.value))
-async function setPublished(on: boolean) {
-  if (!site.value) return
-  const before = site.value.published
-  site.value.published = on
-  await save()
-  if (error.value) site.value.published = before
+// Publish points visitors at this working copy. Unpublish takes the public site down. A save does neither.
+async function publish() {
+  if (!site.value || saving.value) return
+  error.value = null
+  if (dirty.value) await save()
+  if (error.value || dirty.value) return
+  saving.value = true
+  error.value = null
+  try {
+    const r = await $trpc.businessSite.publish.mutate({ username: username.value })
+    live.value = r.published
+    pending.value = r.unpublishedChanges
+    justSaved.value = true
+    setTimeout(() => { justSaved.value = false }, 4000)
+  } catch (e: any) { error.value = e?.message || 'Couldn’t publish.' } finally { saving.value = false }
+}
+async function unpublish() {
+  if (!site.value || saving.value) return
+  saving.value = true
+  error.value = null
+  try {
+    const r = await $trpc.businessSite.unpublish.mutate({ username: username.value })
+    live.value = r.published
+    pending.value = true
+    justSaved.value = true
+    setTimeout(() => { justSaved.value = false }, 4000)
+  } catch (e: any) { error.value = e?.message || 'Couldn’t unpublish.' } finally { saving.value = false }
 }
 const confirmUndo = ref(false)
 async function undoAll() { confirmUndo.value = false; await load() }
@@ -165,7 +193,7 @@ const sectionsMissing = computed(() => site.value && lang.value !== main.value ?
       <AdminPageHeader
         eyebrow="Website"
         :title="profile.name"
-        description="Your own website, run from WeDance: change the words and sections here and the site follows. Events come from your events on WeDance; people who sign up land in Contacts."
+        description="Your own website, run from WeDance. Saved changes stay a draft until you publish. Events come from your events on WeDance; people who sign up land in Contacts."
         :back="{ to: `/business/network/${profile.username}`, label: 'The profile' }"
       >
         <Button v-if="site.domain" variant="outline-pill" size="pill-sm" as-child>
@@ -179,7 +207,7 @@ const sectionsMissing = computed(() => site.value && lang.value !== main.value ?
         </Button>
       </AdminPageHeader>
 
-      <BusinessSiteStatus :username="profile.username" :url="hostedUrl" :published="published" :has-sections="site.sections.length > 0" :dirty="dirty" :saving="saving" @publish="setPublished(true)" @unpublish="setPublished(false)" />
+      <BusinessSiteStatus :username="profile.username" :url="hostedUrl" :published="live" :pending="pending" :has-sections="site.sections.length > 0" :dirty="dirty" :saving="saving" @publish="publish" @unpublish="unpublish" />
 
       <!-- Toolbar: what you edit, and in which language -->
       <div class="sticky top-0 z-20 -mx-4 mt-6 border-b bg-background/95 px-4 py-2 backdrop-blur">
@@ -303,7 +331,7 @@ const sectionsMissing = computed(() => site.value && lang.value !== main.value ?
           <p class="min-w-0 flex-1 truncate text-sm" role="status">
             <span v-if="saving" class="font-bold">Saving…</span>
             <span v-else-if="dirty" class="font-bold text-wd-amber-800">Unsaved changes</span>
-            <span v-else-if="justSaved" class="inline-flex items-center gap-1 font-bold text-wd-green-700"><Check class="size-4 shrink-0" aria-hidden="true" /> Saved<span class="hidden sm:inline">{{ published ? '. Your website shows it within a minute.' : ' as a draft. Only Preview shows it until you publish.' }}</span></span>
+            <span v-else-if="justSaved" class="inline-flex items-center gap-1 font-bold text-wd-green-700"><Check class="size-4 shrink-0" aria-hidden="true" /> Saved<span class="hidden sm:inline">{{ live && !pending ? '. Your website shows it within a minute.' : live ? ' as a draft. The live site stays as it is until you publish.' : ' as a draft. Only Preview shows it until you publish.' }}</span></span>
             <span v-else class="text-muted-foreground">All changes saved<template v-if="savedLabel"><span class="hidden sm:inline"> · {{ savedLabel }}</span></template></span>
           </p>
           <div class="flex shrink-0 items-center gap-2">

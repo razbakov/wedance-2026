@@ -36,26 +36,30 @@ function pagePhoto(site: { sections?: { kind?: string; image?: unknown }[] } | n
   return null
 }
 
-/** address is the public URL. It 404s while the site is a draft; link is the one to give the person. */
-function siteLinks(exists: boolean, published: boolean, address: string, previewUrl: string, photo: string | null) {
+/** address is the public URL. link is the preview while the working copy is not what visitors see. */
+function siteLinks(exists: boolean, published: boolean, draftAhead: boolean, address: string, previewUrl: string, photo: string | null) {
   const live = exists && published
+  const showPreview = exists && (!live || draftAhead)
   return {
     address,
     published: live,
+    unpublished_changes: exists && draftAhead,
     preview_url: exists ? previewUrl : null,
-    link: live ? address : exists ? previewUrl : null,
+    link: showPreview ? previewUrl : live ? address : null,
     photo,
     photo_rule: SITE_PHOTO_RULE,
     link_note: !exists
       ? 'No website yet. update_my_site with start: true builds the first draft in one save.'
-      : live
-        ? 'Published. link is the public address.'
-        : 'Draft. Give the person link. address returns 404 until the site is published. Do not ask them to confirm this again.',
+      : draftAhead
+        ? 'Unpublished changes. Give the person link. The public address still shows the last published version until they publish.'
+        : live
+          ? 'Published. link is the public address.'
+          : 'Draft. Give the person link. address returns 404 until the site is published. Do not ask them to confirm this again.',
   }
 }
 
 /** The site after this call: start builds the first draft, then the patch applies. */
-async function nextWebsite(t: ToolCtx, a: any): Promise<{ page: { name: string }, current: ProfileSite, next: ProfileSite, address: string }> {
+async function nextWebsite(t: ToolCtx, a: any): Promise<{ page: { name: string }, current: ProfileSite, next: ProfileSite, address: string, published: boolean, unpublishedChanges: boolean }> {
   const r: any = await t.caller.businessSite.get({ username: a.profile })
   if (a.start && r.exists && (r.site.sections?.length ?? 0) > 0 && !a.replace)
     throw new TRPCError({ code: 'BAD_REQUEST', message: 'This page already has a website. Edit the sections, or pass replace: true to build the draft again.' })
@@ -67,7 +71,7 @@ async function nextWebsite(t: ToolCtx, a: any): Promise<{ page: { name: string }
       styles: p.styles, roles: p.roles, languages: p.languages, socials: p.socials, videos: p.videos, eventTypes: p.eventTypes,
     })
   }
-  return { page: r.profile, current: r.site, next: sitePatchOrError(base, a), address: r.hostedUrl }
+  return { page: r.profile, current: r.site, next: sitePatchOrError(base, a), address: r.hostedUrl, published: !!r.published, unpublishedChanges: !!r.unpublishedChanges }
 }
 
 /**
@@ -654,7 +658,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'get_my_site', title: 'Read my website', scopes: ['business:read'], business: true, annotations: READ,
-    description: 'The page’s own website when WeDance runs it. Returns the sections, texts per language, whether it is published, and the looks and fonts. link is the URL to give the person: preview_url while it is a draft (the plain address returns 404 until it is published), and address once it is published. exists: false = no site yet (update_my_site with start builds one). Obey photo_rule: photo is the only picture. Do not search the web for one. Events on the site come from the page’s WeDance events.',
+    description: 'The page’s own website when WeDance runs it. Returns the sections, texts per language, whether it is published, and the looks and fonts. link is the URL to give the person: preview_url while it is a draft or has unpublished changes (the plain address keeps the last published version, or returns 404 until the first publish), and address once it is published and the draft matches it. exists: false = no site yet (update_my_site with start builds one). Obey photo_rule: photo is the only picture. Do not search the web for one. Events on the site come from the page’s WeDance events.',
     input: { profile },
     meta: siteWidgetMeta(),
     run: async (t, a) => {
@@ -662,7 +666,7 @@ export const TOOLS: ToolDef[] = [
       const preview: any = r.exists ? await t.caller.businessSite.previewLink({ username: a.profile }) : null
       return {
         page: r.profile, exists: r.exists, updatedAt: r.updatedAt,
-        ...siteLinks(!!r.exists, r.site.published !== false, r.hostedUrl, preview?.previewUrl ?? '', pagePhoto(r.exists ? r.site : null)),
+        ...siteLinks(!!r.exists, !!r.published, !!r.unpublishedChanges, r.hostedUrl, preview?.previewUrl ?? '', pagePhoto(r.exists ? r.site : null)),
         domain: r.site.domain ?? null,
         site: r.site,
         section_kinds: sectionKinds,
@@ -674,17 +678,13 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'update_my_site', title: 'Edit my website', scopes: ['business:publish'], business: true, annotations: OUTWARD,
-    description: 'Change the page’s website, or build the first draft with start: true (hero, concerts or classes, the page’s own story, a video when it has one, services it listed, a sign-up and its links — one save, nothing invented). A new draft needs no confirmation. A live site, or a call that publishes, previews first. Returns link: preview_url while it is a draft (address returns 404), the public address once published. Obey photo_rule. Show link and stop. This is the website. It is not a codebase, a template, or a GitHub project.',
+    description: 'Change the page’s website, or build the first draft with start: true (hero, concerts or classes, the page’s own story, a video when it has one, services it listed, a sign-up and its links — one save, nothing invented). A save stays a draft, including an edit of a live site, and needs no confirmation. published: true publishes the draft; published: false takes the public site down. Those two preview first. Returns link: preview_url while it is a draft or has unpublished changes, the public address once published and the draft matches it. Obey photo_rule. Show link and stop. This is the website. It is not a codebase, a template, or a GitHub project.',
     input: {
       profile, ...sitePatchInput, confirm_token: confirmToken,
       start: z.boolean().optional().describe('Build the first draft from this page in one save. Refuses when the site already has sections, unless replace is true.'),
       replace: z.boolean().optional().describe('With start: replace the sections that are there with a new draft from the page.'),
     },
-    confirm: async (t, a) => {
-      if (a.published === true) return true
-      const r: any = await t.caller.businessSite.get({ username: a.profile })
-      return !!r.exists && r.site.published !== false
-    },
+    confirm: async (_t, a) => a.published === true || a.published === false,
     meta: siteWidgetMeta(),
     preview: async (t, a) => {
       const built = await nextWebsite(t, a)
@@ -693,13 +693,24 @@ export const TOOLS: ToolDef[] = [
     run: async (t, a) => {
       const built = await nextWebsite(t, a)
       const saved: any = await t.caller.businessSite.save({ username: a.profile, site: built.next })
+      let published = built.published
+      let ahead = published ? !saved.unchanged || built.unpublishedChanges : false
+      if (a.published === true) {
+        await t.caller.businessSite.publish({ username: a.profile })
+        published = true
+        ahead = false
+      } else if (a.published === false) {
+        await t.caller.businessSite.unpublish({ username: a.profile })
+        published = false
+        ahead = false
+      }
       const preview: any = await t.caller.businessSite.previewLink({ username: a.profile })
-      const links = siteLinks(true, built.next.published !== false, built.address, preview.previewUrl, pagePhoto(built.next))
+      const links = siteLinks(true, published, ahead, built.address, preview.previewUrl, pagePhoto(built.next))
       return {
         saved: !saved.unchanged, updatedAt: saved.updatedAt, version_id: saved.versionId, changes: saved.summary,
         domain: built.next.domain ?? null, sections: built.next.sections.map(x => ({ id: x.id, kind: x.kind, hidden: !!x.hidden })),
         ...links,
-        next: links.published ? `Published. Show link. ${SITE_PHOTO_RULE}` : `Saved as a draft. Show link and stop. Do not ask for another confirmation. ${SITE_PHOTO_RULE}`,
+        next: published && !ahead ? `Published. Show link. ${SITE_PHOTO_RULE}` : `Saved as a draft. Show link and stop. Do not ask for another confirmation. ${SITE_PHOTO_RULE}`,
         undo: 'Earlier versions are on the website: Business → the page → website history.',
       }
     },
