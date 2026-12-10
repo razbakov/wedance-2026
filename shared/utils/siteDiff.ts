@@ -11,6 +11,19 @@ export function stableJson(v: unknown): string {
     ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]]))
     : x)
 }
+
+/**
+ * The working copy is ahead of what visitors see. The old `published` flag
+ * inside the JSON is not a difference: the live copy is a history row.
+ */
+export function workingCopyDiffers(draft: ProfileSite, published: ProfileSite | null): boolean {
+  if (!published) return true
+  const body = (site: ProfileSite) => {
+    const { published: _flag, ...rest } = site
+    return rest
+  }
+  return stableJson(body(draft)) !== stableJson(body(published))
+}
 const same = (a: unknown, b: unknown) => stableJson(a ?? null) === stableJson(b ?? null)
 
 const label = (x: SiteSection, lang: string) => ({ id: x.id, kind: x.kind, title: x.title?.[lang] ?? Object.values(x.title ?? {})[0] ?? '' })

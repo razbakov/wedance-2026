@@ -73,7 +73,8 @@ describe('loadSessionAccount', () => {
   it('reads the dancer and each page’s website from the connection', async () => {
     const get = vi.fn(async ({ username }: { username: string }) => ({
       exists: true,
-      site: { published: username === 'club', domain: username === 'club' ? 'https://club.example' : undefined },
+      published: username === 'club',
+      site: { domain: username === 'club' ? 'https://club.example' : undefined },
       hostedUrl: `https://sites.wedance.vip/${username}`,
     }))
     const account = await loadSessionAccount({ dancerId: 'd1', scopes: ['me:read', 'business:read'] } as any, {

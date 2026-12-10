@@ -139,7 +139,10 @@ export type ProfileSite = {
    * font. Hand-built sites leave it out and keep their own look.
    */
   theme?: SiteThemeSettings
-  /** false = not shown on sites.wedance.vip yet (a draft); missing = published, as every site was before. */
+  /**
+   * Left on older saves. It is not the switch: visitors see the history row
+   * `profile_sites.published_version_id` points at. Empty means nothing is public.
+   */
   published?: boolean
   /** Who runs the site, for its Impressum (German law) and privacy page. */
   legal?: SiteLegal
@@ -220,7 +223,10 @@ export const profileSiteSchema = z.object({
   legal: siteLegalSchema.optional(),
 })
 
-/** Shown on sites.wedance.vip: everything except an explicit draft. */
+/**
+ * Older saves kept this flag on the JSON. Missing meant published.
+ * The live site is `profile_sites.published_version_id`, not this flag.
+ */
 export const isPublished = (site: Pick<ProfileSite, 'published'>) => site.published !== false
 
 // --- one language, for the site to render ------------------------------------

@@ -164,6 +164,8 @@ describe('MCP site tools', () => {
         profile: { username: 'salsaschool', name: 'Salsa School' },
         site: stored ?? { locales: ['en'], sections: [], published: false },
         exists: !!stored, updatedAt: null, hostedUrl: 'https://sites.wedance.vip/salsaschool',
+        published: !!stored && stored.published !== false,
+        unpublishedChanges: false,
       }),
       save: async (i: any) => { saved.push(i); return { updatedAt: new Date('2026-11-05T12:00:00Z'), unchanged: false, versionId: 'v1', summary: ['Saved'] } },
       previewLink: async () => ({ previewUrl: 'https://sites.wedance.vip/salsaschool?preview=tok', url: 'https://sites.wedance.vip/salsaschool' }),
@@ -185,7 +187,7 @@ describe('MCP site tools', () => {
     expect(r.pages[1].website).toBeNull()
   })
 
-  it('asks before a live edit or a publish, and saves a draft without asking', async () => {
+  it('asks only when this call publishes or unpublishes, and saves a draft without asking', async () => {
     const confirm = tool('update_my_site').confirm
     expect(typeof confirm).toBe('function')
     const draft = { ...site(), published: false }
@@ -193,8 +195,9 @@ describe('MCP site tools', () => {
     const quiet = fake(draft)
     const ask = confirm as (t: any, a: any) => Promise<boolean>
     expect(await ask(quiet.t, args('update_my_site', { profile: 'salsaschool', sections: [{ id: 'about', body: { en: 'We teach salsa.' } }] }))).toBe(false)
-    expect(await ask(live.t, args('update_my_site', { profile: 'salsaschool', sections: [{ id: 'about', body: { en: 'We teach salsa.' } }] }))).toBe(true)
+    expect(await ask(live.t, args('update_my_site', { profile: 'salsaschool', sections: [{ id: 'about', body: { en: 'We teach salsa.' } }] }))).toBe(false)
     expect(await ask(quiet.t, args('update_my_site', { profile: 'salsaschool', published: true }))).toBe(true)
+    expect(await ask(live.t, args('update_my_site', { profile: 'salsaschool', published: false }))).toBe(true)
     const p: any = await tool('update_my_site').preview!(live.t, args('update_my_site', { profile: '@salsaschool', sections: [{ id: 'about', body: { en: 'We teach salsa.' } }] }))
     expect(p.changed[0].changes.body).toEqual({ from: { en: 'We teach.' }, to: { en: 'We teach salsa.' } })
     expect(live.saved).toEqual([])
@@ -225,6 +228,18 @@ describe('MCP site tools', () => {
     const live: any = await tool('get_my_site').run(fake().t, args('get_my_site', { profile: 'salsaschool' }))
     expect(live.published).toBe(true)
     expect(live.link).toBe(live.address)
+    expect(live.unpublished_changes).toBe(false)
+    const ahead = fake()
+    ahead.t.caller.businessSite.get = async () => ({
+      profile: { username: 'salsaschool', name: 'Salsa School' },
+      site: site(), exists: true, updatedAt: null, hostedUrl: 'https://sites.wedance.vip/salsaschool',
+      published: true, unpublishedChanges: true,
+    })
+    const pending: any = await tool('get_my_site').run(ahead.t, args('get_my_site', { profile: 'salsaschool' }))
+    expect(pending.published).toBe(true)
+    expect(pending.unpublished_changes).toBe(true)
+    expect(pending.link).toBe(pending.preview_url)
+    expect(pending.link_note).toMatch(/last published/)
     const none: any = await tool('get_my_site').run(fake(null).t, args('get_my_site', { profile: 'salsaschool' }))
     expect(none.exists).toBe(false)
     expect(none.preview_url).toBeNull()

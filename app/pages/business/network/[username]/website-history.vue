@@ -2,8 +2,8 @@
 /**
  * /business/network/<handle>/website-history — every saved version of the
  * profile's own website (0062): when, who, from where (the WeDance editor or
- * an AI app over MCP) and what changed. Restore puts an earlier version live
- * again as a new version, so a restore can be undone the same way.
+ * an AI app over MCP) and what changed. Restore makes an earlier version the
+ * draft again. Visitors keep seeing the published one until the next publish.
  */
 import { Globe, History, RotateCcw, Bot, PencilLine, Eye, Check } from 'lucide-vue-next'
 import type { ProfileSite } from '#shared/types/profileSite'
@@ -43,7 +43,7 @@ const restoredDate = (v: Version) => {
   return from ? when(from.savedAt) : null
 }
 
-// "Restore" first shows what would change on the live site.
+// "Restore" first shows what would change in the draft.
 const open = ref<string | null>(null)
 const restoreLines = ref<string[] | null>(null)
 async function look(v: Version) {
@@ -61,7 +61,7 @@ async function restore(v: Version) {
   error.value = null
   try {
     const r = await $trpc.businessSite.restore.mutate({ username: username.value, id: v.id })
-    notice.value = r.unchanged ? 'That version is what the site shows already.' : `Restored the version from ${when(v.savedAt)}. Your website shows it within a minute.`
+    notice.value = r.unchanged ? 'That version is the draft already.' : `Restored the version from ${when(v.savedAt)}. It’s a draft until you publish it.`
     open.value = null
     await load()
   } catch (e: any) { error.value = e?.message || 'Couldn’t restore it.' } finally { restoring.value = false }
@@ -76,7 +76,7 @@ async function restore(v: Version) {
       <AdminPageHeader
         eyebrow="Website history"
         :title="name"
-        description="Every saved version of your website: when, who and from where (here or an AI app), and what changed. Restore puts an earlier version back; that is saved as a new version, so you can undo it too."
+        description="Every saved version of your website: when, who and from where (here or an AI app), and what changed. Restore makes an earlier version the draft. The live site stays until you publish."
         :back="{ to: `/business/network/${username}/website`, label: 'Website' }"
       >
         <Button variant="outline-pill" size="pill-sm" as-child>
@@ -93,7 +93,8 @@ async function restore(v: Version) {
           <div class="min-w-0">
             <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
               <span class="font-bold">{{ when(v.savedAt) }}</span>
-              <span v-if="v.current" class="rounded-full bg-success/10 px-2 py-0.5 text-xs font-bold text-wd-green-700">Live now</span>
+              <span v-if="v.live" class="rounded-full bg-success/10 px-2 py-0.5 text-xs font-bold text-wd-green-700">Live</span>
+              <span v-else-if="v.draft" class="rounded-full bg-wd-amber-500/20 px-2 py-0.5 text-xs font-bold text-wd-amber-800">Draft</span>
               <span class="inline-flex items-center gap-1 text-muted-foreground">
                 <Bot v-if="v.via === 'mcp'" class="size-3.5" aria-hidden="true" />
                 <PencilLine v-else-if="v.via === 'web'" class="size-3.5" aria-hidden="true" />
@@ -106,9 +107,9 @@ async function restore(v: Version) {
               <li v-if="!v.summary.length" class="text-muted-foreground">No visible change</li>
             </ul>
             <div v-if="open === v.id" class="mt-3 rounded-xl border bg-muted/40 p-3 text-sm">
-              <p class="font-bold">Differences from the live site:</p>
-              <p v-if="!restoreLines" class="mt-1 text-muted-foreground">Comparing with the live site…</p>
-              <p v-else-if="!restoreLines.length" class="mt-1 text-muted-foreground">Change nothing: the live site is the same.</p>
+              <p class="font-bold">Differences from the draft:</p>
+              <p v-if="!restoreLines" class="mt-1 text-muted-foreground">Comparing with the draft…</p>
+              <p v-else-if="!restoreLines.length" class="mt-1 text-muted-foreground">Change nothing: the draft is the same.</p>
               <ul v-else class="mt-1 list-disc pl-5"><li v-for="(line, i) in restoreLines" :key="i">{{ line }}</li></ul>
               <div class="mt-3 flex flex-wrap gap-2">
                 <Button type="button" size="sm" variant="cta" :loading="restoring" :disabled="!restoreLines?.length" @click="restore(v)"><RotateCcw /> Restore this version</Button>
@@ -116,7 +117,7 @@ async function restore(v: Version) {
               </div>
             </div>
           </div>
-          <div v-if="!v.current" class="flex items-start">
+          <div v-if="!v.working" class="flex items-start">
             <Button type="button" size="sm" variant="ghost" :aria-expanded="open === v.id" @click="look(v)"><Eye /> Restore…</Button>
           </div>
         </li>

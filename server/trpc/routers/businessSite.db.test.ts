@@ -54,10 +54,13 @@ describe.skipIf(!DATABASE_URL)('website version history (DB)', () => {
     expect((await owner.businessSite.save({ username: pages.mine.username, site: v2 })).unchanged).toBe(true)
 
     const h = await owner.businessSite.history({ username: pages.mine.username })
-    expect(h.versions.map(v => [v.via, v.clientApp, v.by?.name, v.current])).toEqual([['mcp', 'chatgpt', 'Owner', true], ['web', null, 'Owner', false]])
+    expect(h.versions.map(v => [v.via, v.clientApp, v.by?.name, v.live, v.draft])).toEqual([['mcp', 'chatgpt', 'Owner', false, true], ['web', null, 'Owner', false, false]])
+    const got = await owner.businessSite.get({ username: pages.mine.username })
+    expect(got.published).toBe(false)
+    expect(got.unpublishedChanges).toBe(true)
   })
 
-  it('restore puts an old version live as a new version, which can be undone too', async () => {
+  it('restore makes an old version the draft, which can be undone too', async () => {
     const owner = web(ids.owner)
     const [, oldest] = (await owner.businessSite.history({ username: pages.mine.username })).versions
     const r = await owner.businessSite.restore({ username: pages.mine.username, id: oldest!.id })
@@ -71,6 +74,31 @@ describe.skipIf(!DATABASE_URL)('website version history (DB)', () => {
     // Undo the restore: back to the AI app's version.
     await owner.businessSite.restore({ username: pages.mine.username, id: h[1]!.id })
     expect((await owner.businessSite.get({ username: pages.mine.username })).site).toEqual(v2)
+  })
+
+  it('publish shows the current draft; a later save stays a draft until the next publish', async () => {
+    const owner = web(ids.owner)
+    const pub = await owner.businessSite.publish({ username: pages.mine.username })
+    expect(pub).toMatchObject({ published: true, unchanged: false, unpublishedChanges: false })
+    const liveId = (await owner.businessSite.history({ username: pages.mine.username })).versions.find(v => v.live)!.id
+    const v3: ProfileSite = { ...v2, sections: [...v2.sections, { id: 'cta', kind: 'cta', title: { en: 'Come' } }] }
+    await owner.businessSite.save({ username: pages.mine.username, site: v3 })
+    const after = await owner.businessSite.get({ username: pages.mine.username })
+    expect(after.site).toEqual(v3)
+    expect(after.published).toBe(true)
+    expect(after.unpublishedChanges).toBe(true)
+    const h = (await owner.businessSite.history({ username: pages.mine.username })).versions
+    expect(h.find(v => v.live)!.id).toBe(liveId)
+    expect(h[0]).toMatchObject({ draft: true, live: false })
+    // Restoring the live copy changes the draft and leaves visitors on it.
+    await owner.businessSite.restore({ username: pages.mine.username, id: liveId })
+    const restored = await owner.businessSite.get({ username: pages.mine.username })
+    expect(restored.site).toEqual(v2)
+    expect(restored.published).toBe(true)
+    expect(restored.unpublishedChanges).toBe(false)
+    await owner.businessSite.unpublish({ username: pages.mine.username })
+    expect((await owner.businessSite.get({ username: pages.mine.username })).published).toBe(false)
+    await expect(web(ids.stranger).businessSite.publish({ username: pages.mine.username })).rejects.toThrow()
   })
 
   it('only the page’s team sees or restores its versions; another page’s version id is not found', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ProfileSite } from '../types/profileSite'
-import { siteChangeSummary } from './siteDiff'
+import { siteChangeSummary, workingCopyDiffers } from './siteDiff'
 
 const base = (): ProfileSite => ({
   domain: 'https://salsaschool.example', locales: ['en', 'de'],
@@ -39,5 +39,20 @@ describe('siteChangeSummary', () => {
     expect(siteChangeSummary(base(), after)).toEqual([
       'Changed own domain', 'Added Call to action “Join the group”', 'Hid Questions “Questions”', 'Removed Video', 'Reordered sections',
     ])
+  })
+})
+
+describe('workingCopyDiffers', () => {
+  it('a draft with nothing published yet is unpublished', () => {
+    expect(workingCopyDiffers(base(), null)).toBe(true)
+  })
+  it('the old published flag is not a difference', () => {
+    expect(workingCopyDiffers({ ...base(), published: false }, { ...base(), published: true })).toBe(false)
+    expect(workingCopyDiffers(base(), base())).toBe(false)
+  })
+  it('a changed section is an unpublished draft', () => {
+    const next = base()
+    next.sections = [...next.sections, { id: 'cta', kind: 'cta', title: { en: 'Come' } }]
+    expect(workingCopyDiffers(next, base())).toBe(true)
   })
 })
