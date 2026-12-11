@@ -14,6 +14,8 @@ import { hasScope, type Scope } from '../oauth/config'
 export const PROCEDURE_SCOPES: Record<string, Scope | null> = {
   // Public reads.
   'events.byCity': null,
+  // Anyone signed in lists a missing night (RAZ-1079). The procedure requires a dancer.
+  'events.listMissing': null,
   'events.get': null,
   'events.festival': null,
   'events.festivals': null,

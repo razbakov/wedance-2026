@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { and, asc, eq, gte, lt, ne, or, sql, type SQL } from 'drizzle-orm'
 import { TRPCError } from '@trpc/server'
-import { router, publicProcedure } from '../trpc'
+import { router, protectedProcedure, publicProcedure } from '../trpc'
 import { events, cities } from '../../database/schema'
+import { listMissingEvent, type ListEventType } from '../../utils/listMissing'
 import { festivalView, venueInfoOf } from '../../utils/festivalView'
 import { festivalEventsWhere, listFestivals } from '../../utils/festivalListing'
 import { inviteEventId, previewEventWhere, publicEventWhere } from '../../utils/eventLookup'
@@ -151,6 +152,13 @@ export const eventsRouter = router({
         // Someone on WeDance gets the bookings: the page they go to (host, else organiser —
         // contactPageFor) has a team. Otherwise "Book my spot" says it's imported, and where from.
         bookable: bookableSql(events.hostProfileId, events.organizerUsername),
+        // A dancer listed this night (RAZ-1079). First name only.
+        listedBy: sql<string | null>`case
+          when events.source = 'community' then (
+            select split_part(d.name, ' ', 1) from dancers d
+            where d.id::text = events.source_ref->>'listedBy'
+          )
+          else null end`,
       }
       let ev: any
       for (const where of publicEventWhere(input.id)) {
@@ -177,6 +185,26 @@ export const eventsRouter = router({
   // festival details and its line-up's profiles.
   // Every event renders this way (one layout for all events, RAZ-1007): a plain event is a
   // festival without programme, passes or logo of its own.
+  // A dancer lists a night that isn't on WeDance yet (RAZ-1079). commit false
+  // only looks. An exact match is returned instead of a second copy.
+  listMissing: protectedProcedure
+    .input(z.object({
+      organizer: z.string().trim().min(2).max(160),
+      venue: z.string().trim().min(2).max(160),
+      city: z.string().trim().min(1).max(120),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      startTime: z.string().regex(/^\d{2}:\d{2}$/),
+      endTime: z.string().regex(/^\d{2}:\d{2}$/).optional().nullable(),
+      name: z.string().trim().min(1).max(160).optional(),
+      type: z.enum(['Party', 'Workshop', 'Course', 'Concert', 'Show']).default('Party'),
+      ticketUrl: z.string().trim().url().max(500).optional().nullable(),
+      venueAddress: z.string().trim().max(300).optional().nullable(),
+      styles: z.array(z.string().trim().min(1).max(40)).max(8).default([]),
+      listAnyway: z.boolean().optional(),
+      commit: z.boolean().default(false),
+    }))
+    .mutation(({ ctx, input }) => listMissingEvent(ctx, { ...input, type: input.type as ListEventType })),
+
   festival: publicProcedure
     .input(z.object({ id: z.string().uuid(), preview: z.string().max(100).optional() }))
     .query(async ({ ctx, input }) => {

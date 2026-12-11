@@ -11,7 +11,7 @@
  */
 import type { Blueprint, BpGap, BpLaneDef, BpPhaseDef, BpStep } from './blueprint'
 
-export const BLUEPRINT_UPDATED = '2026-12-07'
+export const BLUEPRINT_UPDATED = '2026-12-11'
 
 export type BpLane = 'organizer' | 'system' | 'venue' | 'artist' | 'dancers'
 export type BpPhase = 'page' | 'draft' | 'venue' | 'lineup' | 'flyer' | 'promote' | 'publish' | 'night'
@@ -113,6 +113,8 @@ export const bpSteps: BpStep<BpLane, BpPhase>[] = [
     note: 'Followers of the organiser, venue or artists get nothing when the event goes live. Discovery is pull only.' },
   { id: 'told-live', phase: 'publish', lane: 'artist', name: 'Line-up told it’s live', status: 'gap', marks: ['silent'],
     note: 'Neither the artists nor the booked venue hear that the event is published, with the link to share.' },
+  { id: 'list-missing', phase: 'publish', lane: 'dancers', name: 'List a missing night', status: 'live', marks: [], route: '/events/add', code: 'events.listMissing · MCP list_event', refs: ['RAZ-1079'],
+    note: 'Any signed-in dancer adds a night that isn’t on WeDance: “Add a missing event” on the city page, /events/add, or MCP list_event. It is published after they agree. The same organiser and venue that night is returned instead of a second copy. The organiser and venue are unclaimed pages; the dancer is not on either team. The event page says “Added by” their first name.' },
   { id: 'rsvp', phase: 'publish', lane: 'dancers', name: 'Find it, answer, plan', status: 'live', marks: [], route: '/events/[id]', code: 'rsvp.answer · useWeekPlan',
     note: 'RSVP poll (partner / need a leader / follower), Going!, week plan, who’s going.' },
 

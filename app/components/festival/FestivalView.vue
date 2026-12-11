@@ -40,7 +40,7 @@ const props = defineProps<{
   rsvp?: {
     eventId: string; path: string; startDate: string; endDate?: string | null; timezone?: string | null; organizerName?: string | null
     /** Nobody on WeDance takes its bookings (RAZ-1007): "Book my spot" says where it comes from. */
-    notBookable?: { imported: boolean; from?: string | null; checkedAt?: string | null } | null
+    notBookable?: { imported: boolean; from?: string | null; checkedAt?: string | null; addedBy?: string | null } | null
   } | null
   /** Cancelled by its organiser (RAZ-948): the hero says so; no poll, no passes. */
   cancelled?: { reason?: string | null } | null

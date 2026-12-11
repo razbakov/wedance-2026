@@ -10,6 +10,8 @@ import { Button } from '~/components/ui/button'
 const props = defineProps<{
   /** Mirrored by the wedance.vip sync (events.source = 'wedance-v3'), else added by hand. */
   imported: boolean
+  /** A dancer listed this night (RAZ-1079). First name only. */
+  addedBy?: string | null
   /** Where it was copied from (the event's own link). */
   from?: string | null
   /** When the sync last saw it. */
@@ -29,12 +31,13 @@ const org = computed(() => props.organizerName || 'The organiser')
 <template>
   <div class="mt-3 max-w-xl rounded-2xl border border-border bg-card px-4 py-3 space-y-2 font-sans" role="status" data-signup-imported>
     <p class="inline-flex items-center gap-1.5 font-bold text-foreground">
-      <Info class="size-4 text-secondary" aria-hidden="true" /> {{ imported ? 'Imported by WeDance' : 'Added by WeDance' }}
+      <Info class="size-4 text-secondary" aria-hidden="true" /> {{ addedBy ? `Added by ${addedBy}` : imported ? 'Imported by WeDance' : 'Added by WeDance' }}
     </p>
     <p class="text-sm text-muted-foreground">
       {{ org }} doesn’t take bookings on WeDance yet.
-      <template v-if="host">We copied this from <a :href="from!" target="_blank" rel="noopener noreferrer" class="font-bold text-foreground underline [overflow-wrap:anywhere]" data-outbound-kind="website">{{ host }}</a></template>
-      <template v-else>We put it here from public info</template><template v-if="checked">, last checked {{ checked }}</template>.
+      <template v-if="addedBy"> {{ addedBy }} listed it here so dancers can find it.</template>
+      <template v-else-if="host"> We copied this from <a :href="from!" target="_blank" rel="noopener noreferrer" class="font-bold text-foreground underline [overflow-wrap:anywhere]" data-outbound-kind="website">{{ host }}</a></template>
+      <template v-else> We put it here from public info</template><template v-if="!addedBy && checked">, last checked {{ checked }}</template>.
       {{ host ? 'Book with them there.' : `Ask ${org} directly.` }}
     </p>
     <Button v-if="from" variant="outline-pill" size="pill-sm" as-child>

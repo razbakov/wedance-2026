@@ -88,7 +88,7 @@ const bookedEventsLoaded = ref(false)
 const syncedEvents = ref<any[]>([])
 // Going counts per event, batch-fetched after events load.
 const eventGoingCounts = ref<Record<string, number>>({})
-onMounted(async () => {
+async function loadCityEvents() {
   try {
     const [booked, synced] = await Promise.all([
       $trpc.booking.upcomingByCity.query({ citySlug: slug }),
@@ -107,7 +107,8 @@ onMounted(async () => {
       } catch { /* non-critical */ }
     }
   } finally { bookedEventsLoaded.value = true }
-})
+}
+onMounted(loadCityEvents)
 const bookedTypeMap: Record<string, string> = { Social: 'social', Party: 'social', Workshop: 'workshop', Class: 'class', Practica: 'practica' }
 // This week = Monday–Sunday in local dates (app/lib/cityWeek.ts).
 const thisWeekDates = computed(() => weekDateKeys())
@@ -716,6 +717,7 @@ watch([selectedStyle, selectedKind, selectedDate], ([style, kind, date]) => {
           <div class="mt-4 flex flex-wrap items-center gap-2">
             <CityKindFilter v-model="selectedKind" />
             <CityDateJump v-model="selectedDate" :counts="dateCounts" />
+            <ListMissingEventDialog :city="city.name" @listed="loadCityEvents" />
           </div>
         </div>
         <div v-if="filterLabel" class="flex items-center gap-2 text-xs text-muted-foreground font-sans">

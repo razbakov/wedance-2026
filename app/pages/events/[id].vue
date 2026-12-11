@@ -199,7 +199,7 @@ function fromSyncedEvent(e: any) {
     // Has festival details (programme, passes…): counted as festival_viewed, as before RAZ-1007.
     hasDetails: !!e.festival,
     // Nobody on WeDance takes its bookings (RAZ-1007): "Book my spot" says where it comes from.
-    notBookable: e.bookable ? null : { imported: e.source === 'wedance-v3', from: e.link || null, checkedAt: e.syncedAt || null },
+    notBookable: e.bookable ? null : { imported: e.source === 'wedance-v3', from: e.link || null, checkedAt: e.syncedAt || null, addedBy: e.listedBy || null },
   }
 }
 
