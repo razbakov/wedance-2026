@@ -167,7 +167,7 @@ const nextToShare = computed<Shareable | null>(() => {
               </p>
               <div class="mt-2 flex gap-1.5">
                 <Button variant="pill" size="pill-sm" class="flex-1" as-child>
-                  <NuxtLink :to="e.to.startsWith('/business/') ? `${e.to}#whos-coming` : e.to"><Users /> Who’s coming</NuxtLink>
+                  <NuxtLink :to="e.to.startsWith('/business/') ? `${e.to}?tab=check-in` : e.to"><Users /> Who’s coming</NuxtLink>
                 </Button>
                 <Button v-if="e.publicPath" type="button" variant="outline-pill" size="pill-sm" :aria-label="`Share ${e.name}`" @click="share(e)">
                   <Check v-if="shared === e.id" /><Share2 v-else />

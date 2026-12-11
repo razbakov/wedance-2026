@@ -1,24 +1,20 @@
 <script setup lang="ts">
 /**
- * /business/events/<id> — two tabs. Details: edit the event, see what it still
- * needs, its flyer (the panel beside the cards), repeat it weekly, cancel it
- * (stays listed as "Cancelled", everyone who signed up is emailed), archive it.
- * Content plan (?tab=plan): every post it's promoted with, each made with the
- * flyer pipeline. Both stay mounted, so switching keeps unsaved edits.
- *
- * Steps (RAZ-939): the details are worked through in order — what and when →
- * venue → line-up → entry → flyer → publish — one card open at a time. A new
- * draft (?created=…) opens on its first step still to do. Publish (RAZ-1026)
- * is a big button on that step while the event is a draft: one click publishes,
- * then a dialog confirms it, with the event's link.
+ * /business/events/<id> — three tabs. Details: edit the event, its flyer (the
+ * panel beside the cards), repeat it weekly, cancel it (stays listed as
+ * "Cancelled", everyone who signed up is emailed), archive it. Check-in
+ * (?tab=check-in): who's coming, and the door list from that card. Content
+ * plan (?tab=plan): every post it's promoted with, each made with the flyer
+ * pipeline. The panels stay mounted, so switching keeps unsaved edits.
+ * A draft publishes from the save bar's Published checkbox.
  */
-import { Check, ExternalLink, Repeat, Archive, ArchiveRestore, Sparkles, FileText, Copy, Ban, DoorOpen } from 'lucide-vue-next'
+import { Check, ExternalLink, Repeat, Archive, ArchiveRestore, Sparkles, FileText, Copy, Ban, ClipboardCheck } from 'lucide-vue-next'
 import type { BusinessEventValues } from '~/components/business/BusinessEventForm.vue'
 import { toBusinessEventInput } from '~/lib/businessEvent'
 import { readableSaveError, type SaveError } from '~/lib/eventSaveError'
 import { eventLocalDate } from '#shared/utils/eventTime'
 import { eventPath } from '#shared/utils/eventSlug'
-import { eventSteps, firstOpenStep, pastEventHints, STEP_CARD, type EventStepKey } from '~/lib/eventSteps'
+import { pastEventHints } from '~/lib/eventSteps'
 
 definePageMeta({ layout: 'business' })
 
@@ -31,9 +27,15 @@ const ev = ref<Ev | null>(null)
 const hosts = ref<{ username: string; name: string }[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
-const notice = ref<string | null>(route.query.created === 'draft' ? 'Draft created. Only you can see it: work through the steps, then publish.' : route.query.created ? 'Event created.' : route.query.added ? `@${route.query.added} is in the line-up. Send them their link below so they can confirm.` : null)
-const tab = ref<'details' | 'plan'>(route.query.tab === 'plan' ? 'plan' : 'details')
-watch(tab, t => navigateTo({ query: { ...route.query, tab: t === 'plan' ? 'plan' : undefined } }, { replace: true }))
+const notice = ref<string | null>(route.query.created === 'draft' ? 'Draft created. Only you can see it until you publish.' : route.query.created ? 'Event created.' : route.query.added ? `@${route.query.added} is in the line-up. Send them their link below so they can confirm.` : null)
+type EditorTab = 'details' | 'plan' | 'checkin'
+function tabFromRoute(): EditorTab {
+  if (route.query.tab === 'check-in' || route.hash === '#whos-coming') return 'checkin'
+  if (route.query.tab === 'plan') return 'plan'
+  return 'details'
+}
+const tab = ref<EditorTab>(tabFromRoute())
+watch(tab, t => navigateTo({ query: { ...route.query, tab: t === 'plan' ? 'plan' : t === 'checkin' ? 'check-in' : undefined } }, { replace: true }))
 
 async function load() {
   error.value = null
@@ -44,6 +46,7 @@ async function load() {
     ])
     ev.value = evData
     hosts.value = profileData.managed.map((p: any) => ({ username: p.username, name: p.name }))
+    if (evData.synced && tab.value === 'plan') tab.value = 'details'
   } catch (e: any) {
     error.value = e?.message || 'Could not load this event.'
   } finally {
@@ -53,31 +56,12 @@ async function load() {
   // The Line-up card opens, so the artist just added can be confirmed (RAZ-988).
   if (route.hash === '#lineup') nextTick(() => formRef.value?.focus('lineup'))
   else if (route.hash) nextTick(() => document.querySelector(route.hash)?.scrollIntoView({ block: 'start' }))
-  else if (route.query.created && !guided && ev.value && !ev.value.synced) {
-    guided = true
-    nextTick(() => goStep(firstOpenStep(steps.value)))
-  }
 }
 onMounted(async () => {
   await load()
   loadHints()
 })
 
-// Steps: done / to do from the saved event.
-const steps = computed(() => ev.value ? eventSteps(ev.value) : [])
-const step = ref<EventStepKey | null>(null)
-let guided = false
-function goStep(k: EventStepKey) {
-  step.value = k
-  tab.value = 'details'
-  const card = STEP_CARD[k]
-  if (card) formRef.value?.focus(card)
-  else nextTick(() => document.getElementById(`ev-step-${k}`)?.scrollIntoView({
-    behavior: 'smooth',
-    // Publish opens under the step just chosen. Don't jump down the form (RAZ-1026).
-    block: k === 'publish' ? 'nearest' : 'start',
-  }))
-}
 // What the host's other events suggest: artists they booked, last time's price.
 const hints = ref<{ artists: string[]; price: string | null }>({ artists: [], price: null })
 async function loadHints() {
@@ -152,8 +136,6 @@ async function save(v: BusinessEventValues) {
     planRef.value?.reload()
     teaserRef.value?.reload()
     notice.value = wentLive ? 'Published. Dancers can see it now.' : 'Saved.'
-    // The dialog is the clear end of the setup; the notice stays once it's closed.
-    if (wentLive) publishedOpen.value = true
     if (hostChanged && oldHost && input.hostUsername) {
       const oldName = hosts.value.find(h => h.username === oldHost)?.name ?? oldHost
       const newName = hosts.value.find(h => h.username === input.hostUsername)?.name ?? input.hostUsername
@@ -188,15 +170,7 @@ async function repeat() {
   }
 }
 
-const formRef = ref<{ dirty: boolean; submit: () => boolean; publish: () => boolean; revertPublished: () => void; focus: (card: string) => void } | null>(null)
-const origin = useRequestURL().origin
-const publicUrl = computed(() => (ev.value ? `${origin}${eventPath({ id: ev.value.id, name: ev.value.name })}` : ''))
-// Opens after a draft goes live, once the save has landed and the link is real.
-const publishedOpen = ref(false)
-function publishNow() {
-  if (saving.value) return
-  formRef.value?.publish()
-}
+const formRef = ref<{ dirty: boolean; submit: () => boolean; revertPublished: () => void; focus: (card: string) => void } | null>(null)
 const planRef = ref<{ reload: () => Promise<void> } | null>(null)
 const teaserRef = ref<{ reload: () => Promise<void> } | null>(null)
 // Line-up names for "Add a post · artist".
@@ -300,9 +274,6 @@ async function archive(series = false) {
         :title="ev.name"
         :back="{ to: '/business/events', label: 'Events' }"
       >
-        <Button variant="pill" size="pill-sm" as-child>
-          <NuxtLink :to="`/business/events/${ev.id}/door`"><DoorOpen /> Door</NuxtLink>
-        </Button>
         <Button v-if="ev.published" variant="outline-pill" size="pill-sm" as-child>
           <NuxtLink :to="eventPath({ id: ev.id, name: ev.name })" target="_blank"><ExternalLink /> View as dancers see it</NuxtLink>
         </Button>
@@ -319,14 +290,15 @@ async function archive(series = false) {
       </div>
 
       <!-- Tabs: both panels stay mounted (v-show), so unsaved details survive a switch. -->
-      <Tabs v-if="!ev.synced" v-model="tab" class="mt-4">
+      <Tabs v-model="tab" class="mt-4">
         <TabsList>
           <TabsTrigger value="details"><span class="inline-flex items-center gap-1.5"><FileText class="size-4" aria-hidden="true" /> Details</span></TabsTrigger>
-          <TabsTrigger value="plan"><span class="inline-flex items-center gap-1.5"><Sparkles class="size-4 text-primary" aria-hidden="true" /> Content plan</span></TabsTrigger>
+          <TabsTrigger value="checkin"><span class="inline-flex items-center gap-1.5"><ClipboardCheck class="size-4" aria-hidden="true" /> Check-in</span></TabsTrigger>
+          <TabsTrigger v-if="!ev.synced" value="plan"><span class="inline-flex items-center gap-1.5"><Sparkles class="size-4 text-primary" aria-hidden="true" /> Content plan</span></TabsTrigger>
         </TabsList>
       </Tabs>
 
-      <div v-show="tab === 'details' || ev.synced">
+      <div v-show="tab === 'details'">
       <div v-if="ev.archived" class="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border-2 border-dashed bg-muted/50 p-4 text-sm" role="status">
         <p class="min-w-0 flex-1"><span class="font-bold">Archived.</span> It’s off WeDance and not listed anywhere. Restore it to bring it back as a draft.</p>
         <Button type="button" variant="outline-pill" size="pill-sm" :loading="restoring" @click="restore"><ArchiveRestore /> Restore</Button>
@@ -346,23 +318,6 @@ async function archive(series = false) {
         <span class="text-muted-foreground"> What’s here goes on it word for word. The panel shows exactly which words.</span>
       </p>
 
-      <BusinessEventSteps v-if="!ev.synced && !ev.archived" v-model="step" :steps="steps" class="mt-4" @go="goStep">
-        <template #publish="{ hint }">
-          <BusinessEventPublish
-            :hint="hint"
-            :published="!!ev.published"
-            :saving="saving"
-            :dirty="!!formRef?.dirty"
-            :url="publicUrl"
-            :name="ev.name"
-            v-model:confirm="publishedOpen"
-            @publish="publishNow"
-          />
-        </template>
-      </BusinessEventSteps>
-
-      <BusinessWhosComing id="whos-coming" :event-id="ev.id" :contacts-page="ev.host?.username" class="mt-4 scroll-mt-20" />
-
       <div class="mt-4 grid gap-5" :class="ev.synced ? '' : 'lg:grid-cols-[minmax(0,1fr)_19rem]'">
         <BusinessEventForm
           ref="formRef"
@@ -373,13 +328,13 @@ async function archive(series = false) {
           :hints="hints"
           :saving="saving"
           :save-error="saveError"
-          :published-box="!!(ev.published || ev.synced || ev.archived)"
+          :published-box="true"
           submit-label="Save changes"
           @submit="save"
         />
         <div v-if="!ev.synced" class="order-first grid content-start gap-4 lg:order-none">
           <BusinessPlanTeaser ref="teaserRef" :event-id="ev.id" @open="tab = 'plan'" />
-          <div id="ev-step-flyer" class="scroll-mt-20"><BusinessFlyerPanel ref="panelRef" :event-id="ev.id" :highlight="!!route.query.flyer || step === 'flyer'" @go="onFlyer" /></div>
+          <div id="ev-step-flyer" class="scroll-mt-20"><BusinessFlyerPanel ref="panelRef" :event-id="ev.id" :highlight="!!route.query.flyer" @go="onFlyer" /></div>
           <BusinessCaption ref="captionRef" :event-id="ev.id" />
         </div>
       </div>
@@ -422,6 +377,10 @@ async function archive(series = false) {
           <BusinessDeleteEvents :ids="[ev.id]" :names="[ev.name]" label="Delete this event" class="mt-3" @deleted="onDeleted" />
         </div>
       </section>
+      </div>
+
+      <div v-show="tab === 'checkin'" class="mt-4">
+        <BusinessWhosComing id="whos-coming" :event-id="ev.id" :contacts-page="ev.host?.username" class="scroll-mt-20" />
       </div>
 
       <div v-if="!ev.synced" v-show="tab === 'plan'" class="mt-4">

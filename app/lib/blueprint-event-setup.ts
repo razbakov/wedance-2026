@@ -48,7 +48,7 @@ export const bpSteps: BpStep<BpLane, BpPhase>[] = [
 
   // Draft
   { id: 'start', phase: 'draft', lane: 'organizer', name: 'Start an event', status: 'live', marks: [], route: '/business/events/new', code: 'businessEvents.create · businessEvents.copy · eventImport.fromInstagram · MCP create_event', refs: ['#453', 'RAZ-939', 'RAZ-1024'],
-    note: 'One question: “I have a post” (Gemini reads the Instagram caption into a draft), “Like my last event” (a draft copy on a new date, or a weekly series of drafts) or “From scratch” (Run by, type and music, date and time; the name is suggested). All make a draft (“Publish it now” is there for a simple weekly social) and open the editor on its steps: venue, line-up, entry, flyer, publish. An assistant over MCP follows the same order (RAZ-939). Back and the browser’s Back return to the choice without losing what was typed; it stays in this browser until the draft exists (RAZ-1024).' },
+    note: 'One question: “I have a post” (Gemini reads the Instagram caption into a draft), “Like my last event” (a draft copy on a new date, or a weekly series of drafts) or “From scratch” (Run by, type and music, date and time; the name is suggested). All make a draft (“Publish it now” is there for a simple weekly social) and open the editor on Details. Check-in holds Who’s coming. An assistant over MCP follows the same field order (RAZ-939). Back and the browser’s Back return to the choice without losing what was typed; it stays in this browser until the draft exists (RAZ-1024).' },
   { id: 'gaps', phase: 'draft', lane: 'system', name: 'Draft + what’s missing', status: 'live', marks: [], code: 'shared/utils/eventChecklist.ts · server/mcp/checklist.ts',
     note: 'One checklist: cover, ticket or “free”, venue, line-up, artist Instagram, artist photo. Shown in the editor, events list and Business inbox; MCP adds the tool that fixes each one. It checks that fields are filled, not that anyone agreed.' },
 
@@ -106,7 +106,7 @@ export const bpSteps: BpStep<BpLane, BpPhase>[] = [
 
   // Publish
   { id: 'publish', phase: 'publish', lane: 'organizer', name: 'Publish', status: 'live', marks: [], code: 'BusinessEventPublish · businessEvents.update (draft → live) · MCP publish_event', refs: ['RAZ-1026'],
-    note: 'Not gated: an event publishes with unanswered venues, unconfirmed artists or an out-of-date flyer, and nothing warns. In the editor the Publish step is one button while it’s a draft: one click saves and publishes, then a dialog confirms it with the event’s link (RAZ-1026). The create form still starts a draft (RAZ-927); “Publish it now” on From scratch is the only way that first save is live.' },
+    note: 'Not gated: an event publishes with unanswered venues, unconfirmed artists or an out-of-date flyer, and nothing warns. In the editor a draft goes live from the save bar’s Published checkbox (RAZ-1026). The create form still starts a draft (RAZ-927); “Publish it now” on From scratch is the only way that first save is live.' },
   { id: 'listed', phase: 'publish', lane: 'system', name: 'Listed everywhere', status: 'live', marks: [], route: '/cities/[city]',
     note: 'City page (this week, coming up), the event page, the RSVP poll, the organiser’s and venue’s /@handle schedule.' },
   { id: 'announce', phase: 'publish', lane: 'system', name: 'Tell followers', status: 'missing', marks: ['silent'],
@@ -120,7 +120,7 @@ export const bpSteps: BpStep<BpLane, BpPhase>[] = [
   { id: 'remind', phase: 'night', lane: 'dancers', name: 'Reminder before', status: 'missing', marks: ['silent'],
     note: 'Dancers who answered or pressed Going! get no reminder. See “Come back” on the UX map.' },
   { id: 'door', phase: 'night', lane: 'organizer', name: 'Door check-in', status: 'live', marks: [], route: '/business/events/[id]/door', code: 'attendance.door · attendance.checkIn', refs: ['RAZ-928'],
-    note: 'Phone list of RSVPs, Going! and tickets. One tap checks a guest in; Who’s coming shows how many. The AI app uses the same procedures. Nothing is emailed.' },
+    note: 'From the event’s Check-in tab, Who’s coming links to the phone list of RSVPs, Going! and tickets. One tap checks a guest in; Who’s coming shows how many. A connected app does not check people in. Nothing is emailed.' },
   { id: 'after', phase: 'night', lane: 'dancers', name: 'After the night', status: 'partial', marks: [], code: 'reviewAsk · /api/cron/review-asks',
     note: 'The morning after, everyone who went gets “How was it?” with star links (not festivals). No photo prompt and no “next date”, and the venue and artists get no recap.' },
 ]
