@@ -432,7 +432,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'find_pages', title: 'Find a page', scopes: [], annotations: READ,
-    description: 'A public page by handle, or the artists, venues and organizers in a city. handle: one page (artist, venue, organizer, school or dancer). city: that city’s directory, optionally type artist | venue | organizer, and for artists a style or event_type (wedding, birthday, corporate). query: search by name (needs a signed-in connection).',
+    description: 'A public page by handle, or the artists, venues and organizers in a city. handle: one page (artist, venue, organizer, school or dancer). An artist includes the weekly times they are free, when published. city: that city’s directory, optionally type artist | venue | organizer, and for artists a style or event_type (wedding, birthday, corporate). query: search by name (needs a signed-in connection).',
     input: {
       handle: handle.optional(),
       city: city.optional(),
@@ -445,7 +445,15 @@ export const TOOLS: ToolDef[] = [
       if (!a.handle && !a.city && !a.query) throw new Error('Give a handle, a city, or a query.')
       if (a.handle) {
         const p: any = await t.caller.entity.getByHandle({ handle: a.handle }).catch(() => null)
-        if (p) return { kind: 'profile', ...p, url: url(t, `/@${a.handle}`) }
+        if (p) {
+          const availability = p.profile?.type === 'artist'
+            ? await t.caller.booking.artistAvailability({ username: a.handle }).then((r: any) => ({
+                published: r.published,
+                slots: (r.slots as { dayOfWeek: number; startTime: string; endTime: string }[]).map(s => ({ day_of_week: s.dayOfWeek, start: s.startTime, end: s.endTime })),
+              })).catch(() => null)
+            : undefined
+          return { kind: 'profile', ...p, ...(availability ? { availability } : {}), url: url(t, `/@${a.handle}`) }
+        }
         const d: any = await t.caller.profile.getByUsername({ username: a.handle }).catch(() => null)
         if (d) return { kind: 'dancer', ...d, url: url(t, `/@${a.handle}`) }
         throw new Error(`Nobody on WeDance has the handle @${a.handle}.`)
@@ -716,6 +724,12 @@ export const TOOLS: ToolDef[] = [
         undo: 'Earlier versions are on the website: Business → the page → website history.',
       }
     },
+  },
+  {
+    name: 'set_artist_availability', title: 'Set when an artist is free', scopes: ['business:write'], business: true, annotations: IDEMPOTENT,
+    description: 'Replace the weekly times one of my artist pages is free for a private event, wedding or corporate booking. Organisers see these on the artist page and on find_pages. An empty list clears them (nothing published — not “never free”). 1 = Monday … 7 = Sunday. An end at or before the start crosses midnight.',
+    input: { profile, slots: z.array(z.object({ day_of_week: z.number().int().min(1).max(7).describe('1 = Monday … 7 = Sunday'), start: hhmm, end: hhmm })).max(21) },
+    run: (t, a) => t.caller.booking.setArtistAvailability({ username: a.profile, slots: a.slots.map((s: any) => ({ dayOfWeek: s.day_of_week, startTime: s.start, endTime: s.end })) }),
   },
 ]
 
