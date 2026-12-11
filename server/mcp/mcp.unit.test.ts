@@ -53,6 +53,7 @@ describe('dynamic tool list', () => {
     const hints = (name: string) => TOOLS.find(t => t.name === name)!.annotations
     expect(hints('create_event')).toMatchObject({ openWorldHint: true, destructiveHint: false })
     expect(hints('update_event')).toMatchObject({ openWorldHint: true, destructiveHint: true })
+    expect(hints('update_my_site')).toMatchObject({ openWorldHint: true, destructiveHint: true })
   })
   it('no wave tools in v1, every tool annotated, publish tools are two-step', () => {
     expect(TOOLS.some(t => /wave/i.test(t.name))).toBe(false)
