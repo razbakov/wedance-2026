@@ -124,6 +124,8 @@ const OUTWARD: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, 
 const EXTERNAL: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }
 /** EXTERNAL, and it replaces fields already saved. A live event changes in public. */
 const EXTERNAL_OVERWRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
+/** Replaces saved website sections, publishes them, or takes the public site down. History can restore a copy. */
+const SITE_OVERWRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
 
 // --- shared argument shapes ---------------------------------------------------
 const citySlug = (s: string) => s.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
@@ -677,7 +679,7 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
-    name: 'update_my_site', title: 'Edit my website', scopes: ['business:publish'], business: true, annotations: OUTWARD,
+    name: 'update_my_site', title: 'Edit my website', scopes: ['business:publish'], business: true, annotations: SITE_OVERWRITE,
     description: 'Change the page’s website, or build the first draft with start: true (hero, concerts or classes, the page’s own story, a video when it has one, services it listed, a sign-up and its links — one save, nothing invented). A save stays a draft, including an edit of a live site, and needs no confirmation. published: true publishes the draft; published: false takes the public site down. Those two preview first. Returns link: preview_url while it is a draft or has unpublished changes, the public address once published and the draft matches it. Obey photo_rule. Show link and stop. This is the website. It is not a codebase, a template, or a GitHub project.',
     input: {
       profile, ...sitePatchInput, confirm_token: confirmToken,
