@@ -54,7 +54,7 @@ const props = defineProps<{
   /** A festival's pick: of these passes, the one covering the workshops on the dancer's plan. */
   recommend?: (passes: FestivalPass[]) => string | null
   /** Nobody on WeDance takes bookings for it (RAZ-1007): the button says where it comes from instead. */
-  notBookable?: { imported: boolean; from?: string | null; checkedAt?: string | null } | null
+  notBookable?: { imported: boolean; from?: string | null; checkedAt?: string | null; addedBy?: string | null } | null
 }>()
 
 type Poll = Awaited<ReturnType<ReturnType<typeof useNuxtApp>['$trpc']['rsvp']['poll']['query']>>
@@ -324,7 +324,7 @@ defineExpose({ start })
         <slot name="beside" />
       </div>
       <p v-if="priced.length <= 1 && includesUnderButton" class="mt-2 text-xs text-muted-foreground" data-signup-includes>Includes {{ includesUnderButton }}</p>
-      <EventImportedNotice v-if="showImported && notBookable" :imported="notBookable.imported" :from="notBookable.from" :checked-at="notBookable.checkedAt" :organizer-name="org" />
+      <EventImportedNotice v-if="showImported && notBookable" :imported="notBookable.imported" :added-by="notBookable.addedBy" :from="notBookable.from" :checked-at="notBookable.checkedAt" :organizer-name="org" />
       </template>
       <template v-else-if="state === 'booked'">
       <div class="rounded-2xl border border-success/30 bg-success/10 px-4 py-3 space-y-1" role="status" data-signup-in>

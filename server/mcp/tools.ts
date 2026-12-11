@@ -387,6 +387,33 @@ async function importPost(t: ToolCtx, postUrl: string, profile?: string) {
 
 const idsOf = (a: { event_id?: string; event_ids?: string[] }) => a.event_ids?.length ? a.event_ids : a.event_id ? [a.event_id] : []
 
+/** list_event arguments in the shape events.listMissing stores. */
+function listMissingArgs(a: any, commit: boolean) {
+  return {
+    organizer: a.organizer, venue: a.venue, city: a.city, date: a.date, startTime: a.start_time,
+    endTime: a.end_time ?? null, name: a.name, type: a.type ?? 'Party', ticketUrl: a.ticket_url ?? null,
+    venueAddress: a.venue_address ?? null, styles: a.styles ?? [], listAnyway: a.list_anyway, commit,
+  }
+}
+
+function listMissingView(t: ToolCtx, r: any) {
+  const card = (e: any) => e ? { name: e.name, date: e.date, startTime: e.startTime, organizer: e.organizer, venue: e.venue, city: e.city, url: url(t, e.path) } : null
+  const next = r.status === 'already'
+    ? 'This night is already listed. Give the person the url. Do not add it again.'
+    : r.status === 'possible'
+      ? 'Ask whether one of these is the same night. If none is, call list_event again with list_anyway: true.'
+      : r.status === 'listed'
+        ? 'It is on the city page. Give the person the url.'
+        : 'Show this to the person. Only if they agree, call list_event again with the same arguments plus confirm_token.'
+  return {
+    status: r.status,
+    event: card(r.event),
+    possible: (r.possible ?? []).map(card),
+    ...(r.listing ? { listing: r.listing } : {}),
+    next,
+  }
+}
+
 // --- the tools ------------------------------------------------------------------
 export const TOOLS: ToolDef[] = [
   {
@@ -469,6 +496,28 @@ export const TOOLS: ToolDef[] = [
         ...(type !== 'artist' && type !== 'venue' ? { organizers: d.organizers } : {}),
       }
     },
+  },
+  {
+    name: 'list_event', title: 'List a missing event', scopes: [], anyAuth: true, confirmWithoutPublish: true, annotations: OUTWARD,
+    description: 'List a dance event that is not on WeDance yet. Any signed-in person, not only the organiser. Give the organiser, the venue, the city, the date and the doors (start_time). It appears on the city page after the person agrees. If that night is already listed, this returns it. If the venue or the organiser already has a night that day, this asks before adding another (call again with list_anyway only after they say it is a different event).',
+    confirm: async (t, a) => (await t.caller.events.listMissing(listMissingArgs(a, false)) as any).status === 'ready',
+    preview: async (t, a) => listMissingView(t, await t.caller.events.listMissing(listMissingArgs(a, false)) as any),
+    input: {
+      organizer: z.string().trim().min(2).max(160).describe('Who runs it: a name or a WeDance @handle.'),
+      venue: z.string().trim().min(2).max(160).describe('Where it is: a name or a WeDance @handle.'),
+      city: city,
+      date: ymd,
+      start_time: hhmm.describe('Doors, local time.'),
+      end_time: hhmm.optional().describe('When it ends, local time. Optional.'),
+      name: z.string().trim().min(1).max(160).optional().describe('Title. The organiser’s name when left out.'),
+      type: z.enum(['Party', 'Workshop', 'Course', 'Concert', 'Show']).default('Party'),
+      ticket_url: z.string().url().max(500).optional().describe('Where to buy a ticket, e.g. an Eventbrite link.'),
+      venue_address: z.string().max(300).optional(),
+      styles: z.array(z.string().min(1).max(40)).max(8).optional().describe('Dance styles, e.g. ["Salsa"].'),
+      list_anyway: z.boolean().optional().describe('Only after the person said none of the possible nights is this one.'),
+      confirm_token: confirmToken,
+    },
+    run: async (t, a) => listMissingView(t, await t.caller.events.listMissing(listMissingArgs(a, true)) as any),
   },
   {
     name: 'me', title: 'My WeDance account', scopes: ['me:read'], annotations: READ,

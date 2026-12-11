@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { TRPCError } from '@trpc/server'
 import { quoteUntrusted, dataText } from './format'
 import { checkConfirmToken, mintConfirmToken } from './confirm'
@@ -47,7 +47,9 @@ describe('dynamic tool list', () => {
   })
   it('there is no admin tool', () => {
     expect(TOOLS.some(t => t.scopes.includes('admin'))).toBe(false)
-    expect(names({ scopes: ['admin'], grantedProfileIds: [], isAdmin: true })).toEqual(names(anon))
+    // Admin is a signed-in account, so it sees what any signed-in dancer sees. The admin scope adds nothing.
+    const signedIn = { scopes: [] as string[], grantedProfileIds: [], isAdmin: false, signedIn: true }
+    expect(names({ scopes: ['admin'], grantedProfileIds: [], isAdmin: true })).toEqual(names(signedIn))
   })
   it('event tools that read Instagram say so, and editing one says it overwrites', () => {
     const hints = (name: string) => TOOLS.find(t => t.name === name)!.annotations
@@ -105,6 +107,30 @@ describe('ChatGPT tool list (RAZ-1081)', () => {
     expect(names(dancer)).not.toContain('create_event')
     expect(names(dancer)).toContain('me')
     expect(names(dancer)).toContain('find_events')
+  })
+  it('anyone signed in can list a missing event, including on ChatGPT', () => {
+    const dancer = { scopes: ['me:read'] as const, grantedProfileIds: [], isAdmin: false, app: 'chatgpt' as const, signedIn: true }
+    expect(names(dancer)).toContain('list_event')
+    expect(names(dancer)).not.toContain('create_event')
+    expect(names({ scopes: [], grantedProfileIds: [], isAdmin: false, signedIn: false })).not.toContain('list_event')
+    const tool = TOOLS.find(t => t.name === 'list_event')!
+    expect(tool.anyAuth).toBe(true)
+    expect(tool.confirmWithoutPublish).toBe(true)
+    expect(tool.business).toBeFalsy()
+  })
+})
+
+describe('list_event', () => {
+  const tool = () => TOOLS.find(t => t.name === 'list_event')!
+  it('asks events.listMissing to publish and returns the public url', async () => {
+    const listMissing = vi.fn(async (i: any) => ({
+      status: 'listed', event: { id: 'e1', name: 'Cumbinacion', path: '/events/cumbinacion', date: i.date, startTime: i.startTime, organizer: 'Cumbinacion', venue: 'La Casita', city: 'Munich' }, possible: [], listing: null,
+    }))
+    const r: any = await tool().run({ caller: { events: { listMissing } }, origin: 'https://2026.wedance.vip' } as any, {
+      organizer: 'Cumbinacion', venue: 'La Casita', city: 'Munich', date: '2026-12-20', start_time: '20:00', ticket_url: 'https://www.eventbrite.com/e/x',
+    })
+    expect(listMissing).toHaveBeenCalledWith(expect.objectContaining({ commit: true, startTime: '20:00', ticketUrl: 'https://www.eventbrite.com/e/x', city: 'Munich' }))
+    expect(r).toMatchObject({ status: 'listed', event: { url: 'https://2026.wedance.vip/events/cumbinacion' }, next: expect.stringMatching(/city page/) })
   })
 })
 

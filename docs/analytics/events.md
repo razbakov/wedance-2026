@@ -97,6 +97,7 @@ mix the two in one count. Server events also carry `$lib: 'wedance-server'` and 
 | `review_ask_missed` | `EventHowWasIt` "Don’t ask me again" (the email's "Didn’t make it?" link) | `event_id`, `signed_in` |
 | `event_form_opened` | `business/events/new.vue` — the organiser answers "Where are you starting from?" (RAZ-939) | `start` (post / copy / scratch) |
 | `event_created` / `event_published` | `business/events/new.vue` ("From scratch" or "Like my last event"; starts a draft; `event_published` only when "Publish it now" is ticked); publish = draft→live in `business/events/[id]` (the save bar's Published checkbox, RAZ-1026) | `event_id`, `is_festival`, `city`, `style`, `published`, `source` (scratch / copy), `dates` (copy) |
+| `event_listed` | `ListMissingEventForm` (city page “Add a missing event”, or `/events/add`; RAZ-1079) | `city`, `has_ticket`, `outcome` (listed / already / possible) |
 | `event_cancelled` | `BusinessCancelEvents` (event editor → Cancel, or Business → Events → tick events, RAZ-948) | `event_id` (one event, else null), `events`, `notified`, `has_reason`, `bulk` |
 | `event_deleted` | `BusinessDeleteEvents` (Business → Events, each of Upcoming / Drafts / Past / Archived, or the event editor) | `event_id` (one event, else null), `events`, `bulk`, `signed_up` (people who had signed up and were not emailed) |
 | `event_uncancelled` | `BusinessUncancelEvent` (event editor → "It's on again", RAZ-969) | `event_id`, `notify` (email the people told it was off), `notified` |
@@ -145,6 +146,7 @@ mix the two in one count. Server events also carry `$lib: 'wedance-server'` and 
 | `server_login_completed` | `auth.login`, `auth.verifyMagicLink` | `method` |
 | `server_onboarding_completed` | `auth.completeOnboarding` | `intent` |
 | `server_event_created` | `businessEvents.create`, `businessEvents.createSeries`, `businessEvents.copy` ("Like my last event", always drafts) | `event_id`, `is_festival`, `host_type`, `city`, `published`, `series_id`, `dates`, `copied_from` (copy) |
+| `server_event_listed` | `events.listMissing` (web + MCP `list_event`; only when the call commits) | `event_id` (null when it only found possibles), `city`, `type`, `has_ticket`, `outcome` (listed / already / possible) |
 | `server_event_uncancelled` | `businessEvents.uncancel` ("It's on again", web + MCP `publish_event` `undo`; only when it was cancelled) | `event_id`, `notify` (organiser chose to email), `notified` (people emailed), `hours_cancelled`, `is_festival`, `host_type`, `$groups` |
 | `server_event_cancelled` | `businessEvents.cancel` (web + MCP `publish_event` `cancel`; once per event — re-cancelling only edits the reason) | `event_id`, `notified` (people emailed), `has_reason`, `bulk`, `is_festival`, `host_type`, `$groups` |
 | `server_event_deleted` | `businessEvents.delete` (web only; once per event) | `event_id`, `bulk`, `synced` (mirrored from wedance.vip: kept as a tombstone so the sync does not recreate it), `is_festival`, `host_type`, `$groups` |

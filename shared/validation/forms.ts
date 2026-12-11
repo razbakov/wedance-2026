@@ -362,6 +362,18 @@ export const GroupAdminSchema = v.object({
   adminContact: optionalText(200, 'Keep the contact under 200 characters.'),
 })
 
+// A dancer lists a night that isn't on WeDance yet (events.listMissing, RAZ-1079).
+export const ListEventSchema = v.object({
+  name: optionalText(160, 'Keep the name under 160 characters.'),
+  organizer: v.pipe(requiredText('Who is organising it?'), v.maxLength(160, 'Keep the name under 160 characters.')),
+  venue: v.pipe(requiredText('Where is it?'), v.maxLength(160, 'Keep the name under 160 characters.')),
+  city: v.pipe(requiredText('Which city?'), v.maxLength(120, 'Keep the city under 120 characters.')),
+  date: isoDate('Pick the date.'),
+  startTime: v.pipe(v.string(), v.trim(), v.regex(/^\d{2}:\d{2}$/, 'Pick the time.')),
+  ticketUrl: optionalWebUrl(),
+  styles: v.pipe(v.array(v.string()), v.maxLength(8, 'Pick up to 8 styles.')),
+})
+
 // A dancer shares a local group (communityGroup.submit): the link must be that platform's invite link.
 export const SubmitGroupSchema = v.pipe(
   v.object({

@@ -1,6 +1,9 @@
 ---
 paths:
   - "app/pages/events/**"
+  - "app/components/ListMissingEvent*"
+  - "server/utils/listMissing.ts"
+  - "shared/utils/listEvent.ts"
   - "app/pages/business/events/**"
   - "app/components/festival/**"
   - "server/trpc/routers/{rsvp,events,businessEvents,eventCancel,review,festival,festivalSignup}*.ts"
@@ -29,6 +32,20 @@ button on the path does the same. What was typed is kept in this browser (`local
 `wedance-new-event`, `app/lib/newEventDraft.ts`) and filled in again when that path is opened. It is
 cleared once a draft is created. A link that already says what to make (`?type=` / `?artist=`) still
 opens From scratch, and leaves a different unfinished draft in place until the organiser types in it.
+
+## Anyone can list a missing night (RAZ-1079)
+
+A signed-in dancer, not only a page they run, can put a night on the city page: **Add a missing event**
+on `/cities/[city]` and the same form at `/events/add`. MCP `list_event` is on every signed-in connection
+(no business page, no `business:publish`). The first call previews; `confirm_token` publishes. An exact
+match that night (same organiser and venue, doors within three hours) is returned instead of a second
+copy. The same venue or organiser with a different name asks first (`list_anyway` / "It's a different
+event"). The organiser and venue become unclaimed pages when they aren't here (`source: community` on
+the page); the dancer is not added to either team. The event is published with `host_profile_id` null,
+`source: community`, `source_ref.listedBy` the dancer, and the ticket link on `ticket_url` and `link`.
+The event page says "Added by <first name>". Eight listings per dancer per day. Dates: the last two
+weeks through the next year. `events.listMissing` (`server/utils/listMissing.ts`); matching in
+`shared/utils/listEvent.ts`.
 
 ## The venue's own hints (RAZ-1012)
 
