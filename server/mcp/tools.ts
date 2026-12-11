@@ -432,7 +432,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'find_pages', title: 'Find a page', scopes: [], annotations: READ,
-    description: 'A public page by handle, or the artists, venues and organizers in a city. handle: one page (artist, venue, organizer, school or dancer). city: that city’s directory, optionally type artist | venue | organizer, and for artists a style or event_type (wedding, birthday, corporate). query: search by name (needs a signed-in connection).',
+    description: 'A public page by handle, or the artists, venues and organizers in a city. handle: one page (artist, venue, organizer, school or dancer), including an artist’s serviceAreas (other cities they are listed in) and eventTypes. city: that city’s directory — artists based there and artists who travel there — optionally type artist | venue | organizer, and for artists a style or event_type (wedding, birthday, corporate). query: search by name (needs a signed-in connection).',
     input: {
       handle: handle.optional(),
       city: city.optional(),
