@@ -68,6 +68,15 @@ export function optionalWebUrl(invalidMessage = 'Enter a full link starting with
   return v.pipe(v.string(), v.trim(), v.transform(blankToUndefined), v.optional(httpUrl(invalidMessage)))
 }
 
+/**
+ * A stored link the user can remove (a photo). Unlike `optionalWebUrl`, blank
+ * stays `''`: the tRPC call must send it, because an omitted field keeps the
+ * old value while `''` clears it.
+ */
+export function clearableWebUrl(invalidMessage = 'Enter a full link starting with https://') {
+  return v.pipe(v.string(), v.trim(), v.union([v.literal(''), httpUrl(invalidMessage)], invalidMessage))
+}
+
 /** Value of an `<input type="date">` (YYYY-MM-DD). */
 export function isoDate(requiredMessage: string) {
   return v.pipe(v.string(), v.nonEmpty(requiredMessage), v.isoDate(requiredMessage))
