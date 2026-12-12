@@ -12,6 +12,7 @@ import { EVENT_ARTISTS_MAX, PASS_DESCRIPTION_MAX, PRACTICAL_INFO_LINE_MAX, PRACT
 import { ARTIST_OFFER_LIMITS, ARTIST_SERVICE_IDS } from '../types/artistOffer'
 import {
   DANCE_ROLES,
+  clearableWebUrl,
   commaList,
   email,
   isoDate,
@@ -122,7 +123,7 @@ export const ProfileSettingsSchema = v.object({
   danceLevels: v.record(v.string(), v.picklist(DANCE_LEVELS)),
   role: v.pipe(v.string(), v.transform(s => s || undefined), v.optional(v.picklist(DANCE_ROLES))),
   // '' clears the photo (sets null in db); a Cloudinary URL is stored as-is.
-  photo: optionalWebUrl('Enter a valid image URL.'),
+  photo: clearableWebUrl('Enter a valid image URL.'),
   bio: v.pipe(trimmedText(), v.maxLength(500, 'Keep your bio under 500 characters.')),
   instagram: v.pipe(trimmedText(), v.maxLength(SOCIAL_MAX, 'Instagram handle is too long.')),
   youtube: v.pipe(trimmedText(), v.maxLength(SOCIAL_MAX, 'YouTube handle is too long.')),

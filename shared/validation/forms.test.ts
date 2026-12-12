@@ -90,13 +90,20 @@ describe('ProfileSettingsSchema', () => {
     instagram: '', youtube: '', website: '', profilePublic: true,
   }
 
-  it('keeps blank text fields as "" (clears them) but omits a blank photo', () => {
-    const result = validateForm(ProfileSettingsSchema, base)
+  it('keeps blank text fields and a removed photo as "" (clears them)', () => {
+    const result = validateForm(ProfileSettingsSchema, { ...base, photo: '  ' })
     expect(result.success).toBe(true)
     if (!result.success) return
     expect(result.data.city).toBe('')
     expect(result.data.role).toBeUndefined()
-    expect(result.data.photo).toBeUndefined()
+    // profile.update reads a missing photo as "keep it", so a removed photo must reach it as ''.
+    expect(result.data.photo).toBe('')
+  })
+
+  it('keeps an uploaded photo URL', () => {
+    const url = 'https://res.cloudinary.com/demo/image/upload/a.jpg'
+    const result = validateForm(ProfileSettingsSchema, { ...base, photo: url })
+    expect(result.success && result.data.photo).toBe(url)
   })
 
   it('rejects a non-http photo URL', () => {
