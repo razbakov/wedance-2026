@@ -70,7 +70,7 @@ const langText = computed(() => accentText(props.accent, 0.078))
   >
     <!-- Face first -->
     <div class="relative aspect-square overflow-hidden" :style="{ background: accent + '12' }">
-      <img
+      <img loading="lazy" decoding="async"
         v-if="artist.photo && !imgError"
         :src="sizedImage(artist.photo, IMG.card)"
         :alt="artist.name"

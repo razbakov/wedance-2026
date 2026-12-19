@@ -31,9 +31,9 @@ onMounted(async () => { stats.value = await $trpc.events.stats.query().catch(() 
 
 // Real flyers made and kept on WeDance (prod, 2026-10-13).
 const FLYERS = [
-  { url: 'https://res.cloudinary.com/djumxevsm/image/upload/c_fill,w_540,h_960/v1791919371/wedance-2026/flyers/ritmo-jg/zmq8phzhxhynkwo6oabm.jpg', event: 'La Clave Thursday', by: 'Ritmo Jg' },
-  { url: 'https://res.cloudinary.com/djumxevsm/image/upload/c_fill,w_540,h_960/v1791889791/wedance-2026/flyers/montunoclub/okewfsufmlviksoiklyw.jpg', event: 'Misterio en Blanco', by: 'Montuno Club' },
-  { url: 'https://res.cloudinary.com/djumxevsm/image/upload/c_fill,w_540,h_960/v1791920160/wedance-2026/flyers/montunoclub/c13gdodju73tshkgxyj6.jpg', event: 'Salsa Cubana Party', by: 'Montuno Club' },
+  { url: 'https://res.cloudinary.com/djumxevsm/image/upload/c_fill,w_540,h_960,f_auto,q_auto/v1791919371/wedance-2026/flyers/ritmo-jg/zmq8phzhxhynkwo6oabm.jpg', event: 'La Clave Thursday', by: 'Ritmo Jg' },
+  { url: 'https://res.cloudinary.com/djumxevsm/image/upload/c_fill,w_540,h_960,f_auto,q_auto/v1791889791/wedance-2026/flyers/montunoclub/okewfsufmlviksoiklyw.jpg', event: 'Misterio en Blanco', by: 'Montuno Club' },
+  { url: 'https://res.cloudinary.com/djumxevsm/image/upload/c_fill,w_540,h_960,f_auto,q_auto/v1791920160/wedance-2026/flyers/montunoclub/c13gdodju73tshkgxyj6.jpg', event: 'Salsa Cubana Party', by: 'Montuno Club' },
 ]
 
 const POSTS = ['The flyer', 'One post per artist', 'The line-up', 'Programme', 'Passes', 'Countdown', 'Last tickets', 'Thank you']

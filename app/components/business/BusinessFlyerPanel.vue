@@ -72,7 +72,7 @@ const download = (url: string) => url.replace('/upload/', '/upload/fl_attachment
 
         <!-- Made -->
         <template v-else>
-          <img :src="sizedImage(st.kept!.url!, IMG.card)" alt="The event’s flyer" class="mx-auto mt-3 w-40 rounded-xl border" :class="status === 'stale' ? 'opacity-60' : ''">
+          <img loading="lazy" decoding="async" :src="sizedImage(st.kept!.url!, IMG.card)" alt="The event’s flyer" class="mx-auto mt-3 w-40 rounded-xl border" :class="status === 'stale' ? 'opacity-60' : ''">
           <p v-if="st.kept!.lookName" class="mt-1.5 text-center text-xs text-muted-foreground">{{ st.kept!.lookName }} look</p>
           <p v-if="status === 'fresh' && st.kept!.check && !st.kept!.check.ok" class="mt-2 rounded-xl bg-warning/10 p-2 text-xs">
             <template v-if="st.kept!.check.missing.length">We couldn’t read: {{ st.kept!.check.missing.join(' · ') }}.</template>

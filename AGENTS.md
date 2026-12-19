@@ -82,7 +82,11 @@ bun run dev:db-proxy          # Neon-HTTP-compatible proxy on :4444
 - Images: every `<img>` showing a stored photo/flyer/cover uses
   `:src="sizedImage(url, IMG.avatar|card|large|hero)"` (`shared/utils/image.ts`; `AvatarImage` does it
   itself). Raw Cloudinary originals (3.5 MB flyer PNGs) used 64 GB/month and got the account switched off
-  (Nov 2026). Download buttons keep the original URL.
+  (Nov 2026). Download buttons keep the original URL. Images below the fold or in a closed drawer
+  (lists, rosters, grids) get `loading="lazy" decoding="async"`. Anything in the first screen stays eager:
+  page headers, the top-bar avatar, the current deck card. The page's main photo also gets
+  `fetchpriority="high"`. Decide by position on the page, not by `IMG` size. `AvatarImage`
+  needs neither (reka-ui preloads it). Files in `public/` are resized before commit (≤1500 px, JPEG q80).
 - Page handles follow Instagram's rules (`shared/utils/handle.ts` `handleError`); a page is never duplicated
   silently — see `.claude/rules/profiles.md`.
 - Nothing reaches other people without a click: posting (Instagram, Telegram), emailing contacts and cancelling

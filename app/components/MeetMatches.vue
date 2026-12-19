@@ -151,7 +151,7 @@ async function undoNextTime() {
       >
         <div class="flex items-center gap-3">
           <component :is="m.username ? 'NuxtLink' : 'span'" :to="m.username ? `/u/${m.username}` : undefined" class="shrink-0">
-            <img v-if="m.photo" :src="sizedImage(m.photo, IMG.avatar)" :alt="m.name" class="size-12 rounded-full object-cover">
+            <img loading="lazy" decoding="async" v-if="m.photo" :src="sizedImage(m.photo, IMG.avatar)" :alt="m.name" class="size-12 rounded-full object-cover">
           </component>
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">

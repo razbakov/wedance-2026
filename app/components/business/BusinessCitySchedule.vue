@@ -12,6 +12,7 @@
 import { ChevronLeft, ChevronRight, Image as ImageIcon, Instagram, Send, Copy, Check, RotateCcw, ExternalLink, AlertTriangle } from 'lucide-vue-next'
 import { eventLocalTime } from '#shared/utils/eventTime'
 import { shiftWeek } from '#shared/utils/citySchedule'
+import { sizedImage, IMG } from '#shared/utils/image'
 
 const props = defineProps<{ citySlug: string }>()
 const { $trpc } = useNuxtApp()
@@ -221,7 +222,7 @@ const fmt = (d: string | Date) => new Date(d).toLocaleString('en-GB', { weekday:
               </Button>
             </div>
             <p v-if="week.image?.stale" class="mt-2 text-xs text-wd-red-800">The events changed since it was drawn. Redraw before posting.</p>
-            <img v-if="week.image" :src="week.image.url" alt="The weekly schedule picture" class="mt-3 w-full max-w-xs rounded-xl border" :class="week.image.stale ? 'opacity-50' : ''">
+            <img loading="lazy" decoding="async" v-if="week.image" :src="sizedImage(week.image.url, IMG.card)" alt="The weekly schedule picture" class="mt-3 w-full max-w-xs rounded-xl border" :class="week.image.stale ? 'opacity-50' : ''">
           </div>
 
           <!-- 4. Post -->

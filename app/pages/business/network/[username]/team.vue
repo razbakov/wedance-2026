@@ -348,7 +348,7 @@ const fmt = (d: string | Date | null) => (d ? new Date(d).toLocaleDateString('en
                     @mousedown.prevent="pickSuggestion(s)"
                     @mouseenter="suggestActive = i"
                   >
-                    <img v-if="s.found && s.photo" :src="sizedImage(s.photo, IMG.avatar)" alt="" class="size-7 rounded-full object-cover">
+                    <img loading="lazy" decoding="async" v-if="s.found && s.photo" :src="sizedImage(s.photo, IMG.avatar)" alt="" class="size-7 rounded-full object-cover">
                     <span class="min-w-0">
                       <span class="font-bold">{{ s.found ? s.name : s.page.name }}</span>
                       <span v-if="s.found && s.username" class="text-muted-foreground"> @{{ s.username }}</span>
@@ -397,7 +397,7 @@ const fmt = (d: string | Date | null) => (d ? new Date(d).toLocaleDateString('en
         <div class="mt-3 grid grid-cols-[minmax(0,1fr)] gap-2">
           <div v-for="m in team.members" :key="m.dancerId" class="flex flex-col gap-3 rounded-2xl border bg-card p-4 sm:flex-row sm:flex-wrap sm:items-center">
             <div class="flex min-w-0 flex-1 items-center gap-3">
-            <img v-if="m.photo" :src="sizedImage(m.photo, IMG.avatar)" alt="" class="size-10 shrink-0 rounded-full object-cover">
+            <img loading="lazy" decoding="async" v-if="m.photo" :src="sizedImage(m.photo, IMG.avatar)" alt="" class="size-10 shrink-0 rounded-full object-cover">
             <div v-else class="size-10 shrink-0 rounded-full bg-muted" />
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm font-bold">{{ m.name }}<span v-if="m.me" class="font-normal text-muted-foreground"> (you)</span></p>

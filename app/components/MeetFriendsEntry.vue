@@ -30,7 +30,7 @@ function opened() {
     @click="opened"
   >
     <span v-if="faces.length" class="flex shrink-0 -space-x-3" aria-hidden="true">
-      <img
+      <img loading="lazy" decoding="async"
         v-for="f in faces.slice(0, 3)"
         :key="f.id"
         :src="sizedImage(f.photo, IMG.avatar)"

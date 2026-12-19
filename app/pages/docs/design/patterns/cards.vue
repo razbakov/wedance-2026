@@ -94,9 +94,9 @@ import { sizedImage, IMG } from '#shared/utils/image'
 <\/script>
 
 <!-- Logo or face (up to ~96px): IMG.avatar -->
-<img :src="sizedImage(festival.logo, IMG.avatar)" :alt="festival.name" class="w-14 h-14 rounded-full object-cover">
+<img loading="lazy" decoding="async" :src="sizedImage(festival.logo, IMG.avatar)" :alt="festival.name" class="w-14 h-14 rounded-full object-cover">
 <!-- Flyer or photo in a grid: IMG.card -->
-<img :src="sizedImage(event.flyer, IMG.card)" :alt="event.name" class="w-full aspect-[4/5] object-cover">`
+<img loading="lazy" decoding="async" :src="sizedImage(event.flyer, IMG.card)" :alt="event.name" class="w-full aspect-[4/5] object-cover">`
 
 const a11y = [
   '<strong>One link per card.</strong> A card with no inner controls can be the <code>&lt;a&gt;</code> (NuxtLink) itself — ArtistCard does this.',
@@ -127,7 +127,7 @@ const a11y = [
               <span class="absolute top-2.5 left-2 size-5 rounded-full bg-foreground text-background text-[10px] font-bold flex items-center justify-center">3</span>
               <div class="p-5">
                 <div class="flex items-start gap-4">
-                  <img :src="sizedImage(festival.logo, IMG.avatar)" :alt="festival.name" class="w-14 h-14 rounded-full shrink-0 shadow-sm object-cover bg-muted">
+                  <img loading="lazy" decoding="async" :src="sizedImage(festival.logo, IMG.avatar)" :alt="festival.name" class="w-14 h-14 rounded-full shrink-0 shadow-sm object-cover bg-muted">
                   <div class="flex-1 min-w-0">
                     <div class="flex items-start justify-between gap-2">
                       <h3 class="font-display font-bold text-lg leading-tight text-foreground">
@@ -264,7 +264,7 @@ const a11y = [
           @click.prevent
         >
           <div class="px-4 py-3 flex items-center gap-3" :style="{ background: accent + '0d' }">
-            <img :src="sizedImage(festival.logo, IMG.avatar)" :alt="festival.name" class="w-10 h-10 rounded-lg object-cover shrink-0 bg-muted">
+            <img loading="lazy" decoding="async" :src="sizedImage(festival.logo, IMG.avatar)" :alt="festival.name" class="w-10 h-10 rounded-lg object-cover shrink-0 bg-muted">
             <div class="flex-1 min-w-0">
               <h3 class="text-sm font-bold leading-tight font-display text-foreground">{{ festival.name }}</h3>
               <div class="flex flex-wrap items-center gap-x-2 mt-0.5 text-xs text-secondary font-sans">

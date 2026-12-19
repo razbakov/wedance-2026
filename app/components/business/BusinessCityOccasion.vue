@@ -9,6 +9,7 @@
  */
 import { Image as ImageIcon, Instagram, Send, Copy, Check, RotateCcw, ExternalLink, AlertTriangle, Mail, Moon, PartyPopper, Sun } from 'lucide-vue-next'
 import { LANGS, type Lang } from '#shared/utils/cityOccasions'
+import { sizedImage, IMG } from '#shared/utils/image'
 
 const props = defineProps<{ citySlug: string; occasionKey: string; tab?: 'post' | 'ask' }>()
 const { $trpc } = useNuxtApp()
@@ -189,7 +190,7 @@ function ask() {
             <Button type="button" variant="outline-pill" size="pill-sm" :loading="busy === 'draw'" @click="draw"><ImageIcon /> {{ post.image ? 'Redraw' : 'Draw picture' }}</Button>
           </div>
           <p v-if="post.image?.stale" class="mt-2 text-xs text-wd-red-800">The post changed since it was drawn. Redraw before posting.</p>
-          <img v-if="post.image" :src="post.image.url" alt="The occasion picture" class="mt-3 w-full max-w-xs rounded-xl border" :class="post.image.stale ? 'opacity-50' : ''">
+          <img loading="lazy" decoding="async" v-if="post.image" :src="sizedImage(post.image.url, IMG.card)" alt="The occasion picture" class="mt-3 w-full max-w-xs rounded-xl border" :class="post.image.stale ? 'opacity-50' : ''">
         </div>
 
         <div>

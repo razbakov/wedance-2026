@@ -215,7 +215,7 @@ useHead(() => ({
             class="flex items-center gap-3 rounded-xl p-3 no-underline transition-colors hover:brightness-[0.97]"
             style="background:white; border:1px solid color-mix(in srgb, var(--wd-brown-900) 10%, transparent);"
           >
-            <img
+            <img loading="lazy" decoding="async"
               v-if="f.logo"
               :src="sizedImage(f.logo, IMG.avatar)"
               :alt="f.name"

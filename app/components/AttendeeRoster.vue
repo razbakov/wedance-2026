@@ -105,7 +105,7 @@ function initials(name: string | null): string {
           :key="a.id"
           class="flex items-center gap-3 rounded-lg border bg-background p-2.5"
         >
-          <img
+          <img loading="lazy" decoding="async"
             v-if="a.photoUrl"
             :src="sizedImage(a.photoUrl, IMG.avatar)"
             :alt="a.displayName ?? 'Attendee'"

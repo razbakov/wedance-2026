@@ -341,7 +341,7 @@ async function follow() {
                 style="border-color: color-mix(in srgb, var(--wd-brown-900) 13.3%, transparent);"
                 data-testid="ritual-pick"
               >
-                <img v-if="m.photo" :src="sizedImage(m.photo, IMG.avatar)" alt="" class="size-12 rounded-full object-cover">
+                <img loading="lazy" decoding="async" v-if="m.photo" :src="sizedImage(m.photo, IMG.avatar)" alt="" class="size-12 rounded-full object-cover">
                 <span class="min-w-0">
                   <span class="block truncate font-bold">{{ m.name }}</span>
                   <span class="block truncate text-xs text-muted-foreground">{{ m.night?.meetup ? `${m.night.name}${m.night.venue ? ` · ${m.night.venue}` : ''}` : (m.met ? `You met at ${m.met.name}` : m.city) }}</span>
@@ -423,6 +423,7 @@ async function follow() {
           >
             <img
               v-if="data.night.cover"
+              fetchpriority="high"
               :src="sizedImage(data.night.cover, IMG.card)"
               alt=""
               class="h-36 w-full object-cover"

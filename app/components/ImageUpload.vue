@@ -85,7 +85,7 @@ function remove() {
   <div class="space-y-2">
     <!-- Preview -->
     <div v-if="model" class="relative w-fit">
-      <img
+      <img loading="lazy" decoding="async"
         :src="sizedImage(model, IMG.card)"
         alt="Profile photo"
         class="w-28 h-28 rounded-xl object-cover"

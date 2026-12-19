@@ -92,7 +92,7 @@ function inviteFriend() {
       <ul class="mt-3 space-y-2">
         <li v-for="p in data.organisers" :key="p.username" class="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2">
           <NuxtLink :to="`/@${p.username}`" class="flex min-w-0 flex-1 items-center gap-3">
-            <img v-if="p.photo" :src="sizedImage(p.photo, IMG.avatar)" alt="" class="size-9 rounded-full object-cover shrink-0">
+            <img loading="lazy" decoding="async" v-if="p.photo" :src="sizedImage(p.photo, IMG.avatar)" alt="" class="size-9 rounded-full object-cover shrink-0">
             <span class="min-w-0 font-bold text-foreground truncate">{{ p.name }}</span>
           </NuxtLink>
           <Button type="button" variant="outline" size="pill-sm" @click="inviteOrganiser(p)">
@@ -108,7 +108,7 @@ function inviteFriend() {
       <ul class="mt-3 space-y-2">
         <li v-for="p in data.venues" :key="p.username" class="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2">
           <NuxtLink :to="`/@${p.username}`" class="flex min-w-0 flex-1 items-center gap-3">
-            <img v-if="p.photo" :src="sizedImage(p.photo, IMG.avatar)" alt="" class="size-9 rounded-full object-cover shrink-0">
+            <img loading="lazy" decoding="async" v-if="p.photo" :src="sizedImage(p.photo, IMG.avatar)" alt="" class="size-9 rounded-full object-cover shrink-0">
             <span class="min-w-0 font-bold text-foreground truncate">{{ p.name }}</span>
           </NuxtLink>
           <Button type="button" variant="outline" size="pill-sm" @click="askVenue(p)">

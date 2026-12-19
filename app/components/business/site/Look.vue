@@ -8,6 +8,7 @@
 import { Check, RotateCcw } from 'lucide-vue-next'
 import type { SiteThemeSettings } from '#shared/types/profileSite'
 import { DEFAULT_THEME, SITE_FONTS, SITE_THEMES, resolveTheme } from '#shared/utils/siteThemes'
+import { sizedImage, IMG } from '#shared/utils/image'
 
 defineProps<{ domain?: string; name: string }>()
 const theme = defineModel<SiteThemeSettings | undefined>()
@@ -83,7 +84,7 @@ const accentHex = computed(() => theme.value?.accent ?? '')
     <!-- Sample, as the site draws it -->
     <div class="mt-5 overflow-hidden rounded-xl border" :style="{ background: c('bg') }" aria-label="Sample of your site">
       <div class="flex items-center justify-between border-b px-4 py-2" :style="{ borderColor: c('border') }">
-        <img v-if="theme?.logo" :src="theme.logo" alt="" class="h-6 w-auto max-w-[8rem] object-contain">
+        <img loading="lazy" decoding="async" v-if="theme?.logo" :src="sizedImage(theme.logo, IMG.card)" alt="" class="h-6 w-auto max-w-[8rem] object-contain">
         <span v-else class="text-sm" :style="{ color: c('heading'), fontFamily: resolved.fontDisplay }">{{ name }}</span>
         <span class="text-[11px]" :style="{ color: c('muted') }">About · Classes · FAQ</span>
       </div>

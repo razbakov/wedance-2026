@@ -71,7 +71,7 @@ const endsLabel = computed(() => {
     <div class="h-1.5" :style="{ background: accent }" />
     <div class="p-5">
       <div class="flex items-start gap-4">
-        <img
+        <img loading="lazy" decoding="async"
           v-if="giveaway.imageUrl"
           :src="sizedImage(giveaway.imageUrl, IMG.avatar)"
           :alt="giveaway.sponsorName"

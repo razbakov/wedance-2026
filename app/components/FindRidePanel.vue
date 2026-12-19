@@ -122,7 +122,7 @@ function onPhotoError(rideId: string) {
             class="flex items-center gap-2.5 py-2 px-2.5 rounded-lg"
             style="background:color-mix(in srgb, var(--wd-brown-900) 2%, transparent);"
           >
-            <img
+            <img loading="lazy" decoding="async"
               v-if="ride.dancerPhoto && !failedPhotos.has(ride.id)"
               :src="sizedImage(ride.dancerPhoto, IMG.avatar)"
               :alt="ride.dancerName"

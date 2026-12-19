@@ -83,7 +83,7 @@ async function disconnect() {
 
     <template v-else-if="status?.connection">
       <div class="mt-4 flex flex-wrap items-center gap-3">
-        <img v-if="status.connection.picture" :src="sizedImage(status.connection.picture, IMG.avatar)" alt="" class="size-10 rounded-full border object-cover">
+        <img loading="lazy" decoding="async" v-if="status.connection.picture" :src="sizedImage(status.connection.picture, IMG.avatar)" alt="" class="size-10 rounded-full border object-cover">
         <div class="min-w-0 flex-1">
           <p class="font-bold">@{{ status.connection.username }}</p>
           <p class="text-xs text-muted-foreground">Connected. Your event content plans can post here, one post at a time when you click.</p>

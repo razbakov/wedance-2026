@@ -147,7 +147,7 @@ const confirmRemove = ref(false)
             <button type="button" class="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1 text-left focus-visible:shadow-wd-focus focus-visible:outline-none" :aria-expanded="openItem === it.id" @click="openItem = openItem === it.id ? null : it.id">
               <component :is="openItem === it.id ? ChevronDown : ChevronRight" class="size-4 shrink-0" aria-hidden="true" />
               <span class="text-xs font-bold text-muted-foreground">{{ ii + 1 }}</span>
-              <img v-if="it.image" :src="sizedImage(it.image, IMG.avatar)" alt="" class="size-7 shrink-0 rounded object-cover">
+              <img loading="lazy" decoding="async" v-if="it.image" :src="sizedImage(it.image, IMG.avatar)" alt="" class="size-7 shrink-0 rounded object-cover">
               <span class="truncate text-sm font-bold">{{ itemTitle(it) }}</span>
             </button>
             <Button type="button" variant="ghost" size="icon" class="size-8" :disabled="ii === 0" aria-label="Move up" @click="moveItem(ii, -1)"><ArrowUp class="size-3.5" /></Button>

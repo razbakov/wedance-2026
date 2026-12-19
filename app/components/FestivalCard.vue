@@ -71,7 +71,7 @@ const dateRange = computed(() => {
 
     <div class="p-5">
       <div class="flex items-start gap-4">
-        <img
+        <img loading="lazy" decoding="async"
           v-if="festival.logo"
           :src="sizedImage(festival.logo, IMG.avatar)"
           :alt="festival.name"
@@ -122,7 +122,7 @@ const dateRange = computed(() => {
             <div v-if="festival.goingAvatars?.length" class="flex items-center">
               <div class="flex -space-x-2" aria-hidden="true">
                 <template v-for="(a, i) in festival.goingAvatars.slice(0, 5)" :key="i">
-                  <img v-if="a.photo" :src="sizedImage(a.photo, IMG.avatar)" alt="" class="w-6 h-6 rounded-full border-2 border-white object-cover">
+                  <img loading="lazy" decoding="async" v-if="a.photo" :src="sizedImage(a.photo, IMG.avatar)" alt="" class="w-6 h-6 rounded-full border-2 border-white object-cover">
                   <div
                     v-else
                     class="w-6 h-6 rounded-full border-2 border-white flex items-center justify-center text-[8px] font-bold text-white"

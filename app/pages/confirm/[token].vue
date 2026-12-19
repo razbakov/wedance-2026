@@ -422,7 +422,7 @@ const fmtDate = (d: string | Date | null, tz?: string | null) => d ? new Date(d)
               <DanceStyleChips v-if="data.profile.styles.length" :styles="data.profile.styles" class="mt-2" />
               <p v-if="data.profile.bio" class="mt-2 line-clamp-3 text-sm text-muted-foreground">{{ data.profile.bio }}</p>
               <div v-if="data.profile.photos.length > 1" class="mt-3 flex gap-2 overflow-x-auto">
-                <img v-for="ph in data.profile.photos.slice(0, 5)" :key="ph.url" :src="sizedImage(ph.url, IMG.card)" alt="" class="h-16 w-16 shrink-0 rounded-lg border object-cover">
+                <img loading="lazy" decoding="async" v-for="ph in data.profile.photos.slice(0, 5)" :key="ph.url" :src="sizedImage(ph.url, IMG.card)" alt="" class="h-16 w-16 shrink-0 rounded-lg border object-cover">
               </div>
               <NuxtLink :to="`/@${data.profile.username}`" target="_blank" class="mt-3 inline-flex items-center gap-1 text-xs font-bold text-secondary hover:underline">Open the full page <ExternalLink class="size-3" aria-hidden="true" /></NuxtLink>
             </div>
@@ -533,7 +533,7 @@ const fmtDate = (d: string | Date | null, tz?: string | null) => d ? new Date(d)
                   <p class="mt-3 text-xs font-bold">With</p>
                   <div class="mt-1 flex flex-wrap gap-1.5">
                     <span v-for="a in data.event.lineup" :key="a.username" class="inline-flex items-center gap-1.5 rounded-full border bg-background py-0.5 pl-0.5 pr-2 text-xs">
-                      <img v-if="a.photo" :src="sizedImage(a.photo, IMG.avatar)" alt="" class="size-5 rounded-full object-cover"><span v-else class="size-5 rounded-full bg-muted" /> {{ a.name }}
+                      <img loading="lazy" decoding="async" v-if="a.photo" :src="sizedImage(a.photo, IMG.avatar)" alt="" class="size-5 rounded-full object-cover"><span v-else class="size-5 rounded-full bg-muted" /> {{ a.name }}
                     </span>
                   </div>
                 </template>
@@ -652,7 +652,7 @@ const fmtDate = (d: string | Date | null, tz?: string | null) => d ? new Date(d)
                 <p class="text-xs text-muted-foreground">Tap another one, or add a new one.</p>
                 <div class="mt-2 flex flex-wrap gap-3">
                   <button v-for="url in flyerPhotoChoices" :key="url" type="button" class="relative rounded-xl focus-visible:shadow-wd-focus" :aria-pressed="form.mainPhoto === url" :aria-label="form.mainPhoto === url ? 'Your flyer photo' : 'Use this photo'" @click="form.mainPhoto = url">
-                    <img :src="sizedImage(url, IMG.card)" alt="" class="h-32 w-24 rounded-xl border-2 object-cover" :class="form.mainPhoto === url ? 'border-primary' : 'border-transparent opacity-70'">
+                    <img loading="lazy" decoding="async" :src="sizedImage(url, IMG.card)" alt="" class="h-32 w-24 rounded-xl border-2 object-cover" :class="form.mainPhoto === url ? 'border-primary' : 'border-transparent opacity-70'">
                     <span v-if="form.mainPhoto === url" class="absolute inset-x-1 bottom-1 flex items-center justify-center gap-1 rounded-lg bg-card/90 py-0.5 text-[11px] font-bold"><Star class="size-3 fill-current text-wd-amber-600" aria-hidden="true" /> {{ data.event.flyer ? 'On the flyer' : 'Your photo' }}</span>
                   </button>
                   <label class="flex h-32 w-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-input text-center text-xs text-muted-foreground has-[:focus-visible]:shadow-wd-focus">
@@ -665,7 +665,7 @@ const fmtDate = (d: string | Date | null, tz?: string | null) => d ? new Date(d)
                   <p class="text-xs text-muted-foreground">Tick the ones they may use. The others stay off your page.</p>
                   <div class="mt-2 flex flex-wrap gap-3">
                     <label v-for="ph in pendingPhotos" :key="ph.id" class="relative cursor-pointer">
-                      <img :src="sizedImage(ph.value, IMG.card)" alt="Photo the organizer added" class="h-32 w-24 rounded-xl border-2 object-cover" :class="decisions[ph.id] ? 'border-primary' : 'border-transparent opacity-60'">
+                      <img loading="lazy" decoding="async" :src="sizedImage(ph.value, IMG.card)" alt="Photo the organizer added" class="h-32 w-24 rounded-xl border-2 object-cover" :class="decisions[ph.id] ? 'border-primary' : 'border-transparent opacity-60'">
                       <span class="absolute inset-x-1 bottom-1 flex items-center justify-center gap-1 rounded-lg bg-card/90 py-0.5 text-[11px] font-bold">
                         <Checkbox v-model="decisions[ph.id]" /> {{ decisions[ph.id] ? 'Use it' : 'Don’t use' }}
                       </span>
@@ -741,7 +741,7 @@ const fmtDate = (d: string | Date | null, tz?: string | null) => d ? new Date(d)
               <p class="text-xs text-muted-foreground">{{ isVenue ? 'The room, the floor, the bar: organizers and dancers look at these. Tap the star for the main one.' : 'Organizers pick from these for flyers. Tap the star for your main photo.' }}</p>
               <div class="mt-3 flex flex-wrap gap-3">
                 <div v-for="url in [...currentPhotos, ...addPhotos]" :key="url" class="relative">
-                  <img :src="sizedImage(url, IMG.card)" alt="Your photo" class="h-32 w-24 rounded-xl border object-cover">
+                  <img loading="lazy" decoding="async" :src="sizedImage(url, IMG.card)" alt="Your photo" class="h-32 w-24 rounded-xl border object-cover">
                   <button type="button" class="absolute left-1 top-1 rounded-full bg-card/90 p-1" :aria-label="form.mainPhoto === url ? 'Main photo' : 'Make this the main photo'" :aria-pressed="form.mainPhoto === url" @click="form.mainPhoto = url">
                     <Star class="size-3.5" :class="form.mainPhoto === url ? 'fill-current text-wd-amber-600' : ''" />
                   </button>
@@ -756,7 +756,7 @@ const fmtDate = (d: string | Date | null, tz?: string | null) => d ? new Date(d)
                 <p class="mt-4 flex items-center gap-1.5 text-sm font-bold"><Clock class="size-4 text-muted-foreground" aria-hidden="true" /> Added by {{ data.event?.host?.name || 'an organizer' }}</p>
                 <div class="mt-2 flex flex-wrap gap-3">
                   <label v-for="s in pendingPhotos" :key="s.id" class="relative cursor-pointer">
-                    <img :src="s.value" alt="Photo the organizer added" class="h-32 w-24 rounded-xl border-2 object-cover" :class="decisions[s.id] ? 'border-primary' : 'border-transparent opacity-50'">
+                    <img loading="lazy" decoding="async" :src="sizedImage(s.value, IMG.avatar)" alt="Photo the organizer added" class="h-32 w-24 rounded-xl border-2 object-cover" :class="decisions[s.id] ? 'border-primary' : 'border-transparent opacity-50'">
                     <span class="absolute inset-x-1 bottom-1 flex items-center justify-center gap-1 rounded-lg bg-card/90 py-0.5 text-[11px] font-bold">
                       <Checkbox v-model="decisions[s.id]" /> {{ decisions[s.id] ? 'Keep' : 'Don’t use' }}
                     </span>
