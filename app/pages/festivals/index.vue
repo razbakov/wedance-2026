@@ -181,7 +181,7 @@ const styleChips = computed(() => {
           <div class="text-eyebrow uppercase tracking-[0.3em] font-bold mb-1 text-wd-cyan-600">For organizers</div>
           <h3 class="text-lg font-bold text-foreground">Organize a dance festival?</h3>
           <p class="text-sm mt-1 font-sans text-muted-foreground">
-            List your event for free. Ticket it on us.
+            List your event for free. Ticket fees are on the <NuxtLink to="/pricing" class="font-bold text-secondary hover:underline">pricing page</NuxtLink>.
           </p>
         </div>
         <Button as-child variant="pill" accent="var(--wd-cyan-700)" class="shrink-0">

@@ -17,7 +17,7 @@ const examples = [
   { line: 'See who’s going before you book.', where: 'Homepage, /festivals' },
   { line: 'Pick your next one. Plan the year.', where: '/festivals' },
   { line: 'No partner, no experience, no commitment. See what sticks.', where: 'City taster' },
-  { line: 'List your event for free. Ticket it on us.', where: 'Organizer CTA' },
+  { line: 'List your event for free. Ticket fees are on the pricing page.', where: 'Organizer CTA' },
   { line: '+ My plan → ✓ My plan', where: 'Every pick button' },
 ]
 
