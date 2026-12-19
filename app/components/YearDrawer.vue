@@ -215,7 +215,7 @@ const simpleChecklistItems = [
               class="py-2 flex items-start justify-between gap-2"
             >
               <NuxtLink :to="`${festivalPath(f.slug)}`" class="flex items-start gap-2 min-w-0 hover:text-primary transition-colors">
-                <img
+                <img loading="lazy" decoding="async"
                   v-if="f.logo"
                   :src="sizedImage(f.logo, IMG.avatar)"
                   :alt="f.name"

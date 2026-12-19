@@ -958,7 +958,7 @@ function endorsementCount(dancer: DiscoverDancer, styleName: string): number {
               class="flex items-center gap-3 p-2.5 cursor-pointer"
               @click="toggleDanced(entry.dancer.id)"
             >
-              <img
+              <img loading="lazy" decoding="async"
                 :src="sizedImage(entry.dancer.photo, IMG.avatar)"
                 :alt="entry.dancer.name"
                 class="w-8 h-8 rounded-full object-cover shrink-0"

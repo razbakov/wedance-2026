@@ -1880,7 +1880,7 @@ function cardSummary(f: CatalogueEntry) {
             >
               <!-- Logo -->
               <div class="shrink-0">
-                <img
+                <img loading="lazy" decoding="async"
                   v-if="f.logo"
                   :src="sizedImage(f.logo, IMG.avatar)"
                   :alt="f.name"

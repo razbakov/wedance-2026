@@ -241,7 +241,7 @@ function initials(name: string): string {
             class="flex items-center gap-3 no-underline min-w-0 flex-1"
             @click="useTrack().track('whos_going_profile_opened', { item_type: resolvedType, item_id: resolvedId })"
           >
-            <img
+            <img loading="lazy" decoding="async"
               v-if="d.photo"
               :src="sizedImage(d.photo, IMG.avatar)"
               :alt="d.name"

@@ -313,7 +313,7 @@ const initials = (name: string) => initialsOf(name, 2, '')
                 <li v-for="a in roster" :key="a.username">
                   <button class="w-full text-left rounded-2xl border border-border overflow-hidden" @click="viewArtist(a)">
                     <div class="aspect-square overflow-hidden relative" style="background:linear-gradient(135deg,var(--wd-red-600),var(--wd-orange-500))">
-                      <img v-if="a.photo" :src="sizedImage(a.photo, IMG.card)" :alt="a.name" class="w-full h-full object-cover object-top">
+                      <img loading="lazy" decoding="async" v-if="a.photo" :src="sizedImage(a.photo, IMG.card)" :alt="a.name" class="w-full h-full object-cover object-top">
                       <div v-else class="w-full h-full flex items-center justify-center text-white font-display text-3xl">{{ initials(a.name) }}</div>
                     </div>
                     <div class="p-2.5">
@@ -346,7 +346,7 @@ const initials = (name: string) => initialsOf(name, 2, '')
                 <li v-for="a in roster" :key="a.username">
                   <button class="w-full rounded-xl border border-border p-3 flex items-center gap-3 text-left hover:border-primary/40" @click="startBooking(a)">
                     <div class="w-10 h-10 rounded-full overflow-hidden shrink-0" style="background:linear-gradient(135deg,var(--wd-red-600),var(--wd-orange-500))">
-                      <img v-if="a.photo" :src="sizedImage(a.photo, IMG.card)" :alt="a.name" class="w-full h-full object-cover object-top">
+                      <img loading="lazy" decoding="async" v-if="a.photo" :src="sizedImage(a.photo, IMG.card)" :alt="a.name" class="w-full h-full object-cover object-top">
                       <div v-else class="w-full h-full flex items-center justify-center text-white font-bold text-xs">{{ initials(a.name) }}</div>
                     </div>
                     <span class="flex-1 text-sm font-bold">{{ a.name }}</span>

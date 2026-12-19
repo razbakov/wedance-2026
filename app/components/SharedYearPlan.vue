@@ -235,7 +235,7 @@ function formatDateRange(start: string, end: string): string {
               class="px-4 py-3 flex items-center gap-3"
               :style="{ background: f.accentColor + '0d' }"
             >
-              <img
+              <img loading="lazy" decoding="async"
                 v-if="f.logo"
                 :src="sizedImage(f.logo, IMG.avatar)"
                 :alt="f.name"

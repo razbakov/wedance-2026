@@ -51,7 +51,7 @@ const role = computed(() => roleLabel(props.notice.person.role))
       data-testid="meet-match-event"
       @click="emit('open')"
     >
-      <img
+      <img loading="lazy" decoding="async"
         v-if="notice.event.cover"
         :src="sizedImage(notice.event.cover, IMG.card)"
         alt=""

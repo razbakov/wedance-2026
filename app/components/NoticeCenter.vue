@@ -78,7 +78,7 @@ function open(id: string, via: 'toast' | 'bell') {
             data-testid="notice-history-item"
             @click="open(n.id, 'bell')"
           >
-            <img v-if="n.photo" :src="sizedImage(n.photo, IMG.avatar)" alt="" class="size-10 shrink-0 rounded-full object-cover">
+            <img loading="lazy" decoding="async" v-if="n.photo" :src="sizedImage(n.photo, IMG.avatar)" alt="" class="size-10 shrink-0 rounded-full object-cover">
             <span class="min-w-0">
               <span class="block font-bold text-foreground">{{ n.title }}</span>
               <span class="mt-0.5 block text-xs text-muted-foreground">{{ n.action }}</span>
@@ -106,7 +106,7 @@ function open(id: string, via: 'toast' | 'bell') {
         data-testid="notice-toast"
       >
         <div class="flex items-start gap-2">
-          <img v-if="n.photo" :src="sizedImage(n.photo, IMG.avatar)" alt="" class="size-8 shrink-0 rounded-full object-cover">
+          <img loading="lazy" decoding="async" v-if="n.photo" :src="sizedImage(n.photo, IMG.avatar)" alt="" class="size-8 shrink-0 rounded-full object-cover">
           <div class="min-w-0 flex-1">
             <p class="text-sm font-bold leading-snug">{{ n.title }}</p>
             <NuxtLink

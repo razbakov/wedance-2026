@@ -1382,7 +1382,7 @@ useHead({
                 @click="openTab(c.tab, 'summary')"
               >
                 <div v-if="c.photos?.length" class="flex -space-x-1.5 mb-0.5">
-                  <img v-for="(src, i) in c.photos" :key="i" :src="sizedImage(src, IMG.avatar)" alt="" class="size-6 rounded-full object-cover ring-2 ring-card">
+                  <img loading="lazy" decoding="async" v-for="(src, i) in c.photos" :key="i" :src="sizedImage(src, IMG.avatar)" alt="" class="size-6 rounded-full object-cover ring-2 ring-card">
                 </div>
                 <span class="text-sm sm:text-base font-black leading-tight text-foreground font-display">{{ c.title }}</span>
                 <span class="block text-xs text-muted-foreground font-sans line-clamp-2">{{ c.line }}</span>

@@ -41,6 +41,10 @@ type Artist = {
   serviceAreas: { city: string; citySlug: string }[]
 }
 
+// The grid is 2/3/4 columns wide: the first two rows on a desktop (8 cards) are in the
+// first screen, so they load eagerly; the rest lazy-load as the dancer scrolls.
+const EAGER_ARTISTS = 8
+
 const langLabel: Record<string, string> = { en: 'EN', es: 'ES', de: 'DE', fr: 'FR', pt: 'PT', it: 'IT', ru: 'RU', hu: 'HU', sl: 'SL' }
 
 const { $trpc } = useNuxtApp()
@@ -261,6 +265,8 @@ const NuxtLinkC = resolveComponent('NuxtLink')
         >
           <img
             v-if="a.photo"
+            :loading="i < EAGER_ARTISTS ? 'eager' : 'lazy'"
+            decoding="async"
             :src="sizedImage(a.photo, IMG.card)"
             :alt="a.name"
             class="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"

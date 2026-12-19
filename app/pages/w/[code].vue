@@ -240,7 +240,7 @@ useHead(() => ({
             data-testid="weekend-party"
           >
             <div class="flex gap-3 p-3">
-              <img v-if="e.cover" :src="sizedImage(e.cover, IMG.card)" alt="" class="size-20 rounded-xl object-cover shrink-0">
+              <img loading="lazy" decoding="async" v-if="e.cover" :src="sizedImage(e.cover, IMG.card)" alt="" class="size-20 rounded-xl object-cover shrink-0">
               <div class="min-w-0 flex-1 font-sans">
                 <div class="text-xs font-bold uppercase tracking-wider text-primary">{{ day(e) }} · {{ eventLocalTime(e.startDate, e.timezone || undefined) }}</div>
                 <NuxtLink :to="e.path" class="block mt-0.5 font-bold leading-snug hover:underline font-display text-lg">{{ e.name }}</NuxtLink>
@@ -250,7 +250,7 @@ useHead(() => ({
             <div class="flex items-center gap-3 px-3 pb-3 font-sans">
               <div class="flex -space-x-2" aria-hidden="true">
                 <template v-for="(c, i) in e.coming.slice(0, 5)" :key="i">
-                  <img v-if="c.photo" :src="sizedImage(c.photo, IMG.avatar)" alt="" class="size-7 rounded-full border-2 border-card object-cover">
+                  <img loading="lazy" decoding="async" v-if="c.photo" :src="sizedImage(c.photo, IMG.avatar)" alt="" class="size-7 rounded-full border-2 border-card object-cover">
                   <span v-else class="size-7 rounded-full border-2 border-card bg-secondary/20 text-xs font-bold grid place-items-center">{{ c.name.charAt(0) }}</span>
                 </template>
               </div>
