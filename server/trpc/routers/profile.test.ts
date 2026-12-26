@@ -5,6 +5,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { dancers, sessions, cityVideos } from '../../database/schema'
 import { slugify, generateUsername } from '../../utils/slug'
+import { ProfileSettingsSchema, validateForm } from '../../../shared/validation'
 
 // Replace drizzle's opaque `eq` with a predicate builder so FakeDb.where() runs
 // a plain JS check (mirrors auth.test.ts).
@@ -169,6 +170,21 @@ describe('profile.update', () => {
     const caller = createCaller(db, { dancerId: 'd1' })
     await caller.profile.update({ photo: '' })
     expect(db.dancers[0].photo).toBeNull()
+  })
+
+  it('clears the photo removed on /settings (form schema → JSON → update)', async () => {
+    const db = new FakeDb()
+    db.seedDancer({ id: 'd1', photo: 'https://x.com/a.jpg' })
+    const caller = createCaller(db, { dancerId: 'd1' })
+    const form = {
+      name: 'Ana', city: '', danceStyles: [], danceLevels: {}, role: '', photo: '', bio: '',
+      instagram: '', youtube: '', website: '', profilePublic: true,
+    }
+    const result = validateForm(ProfileSettingsSchema, form)
+    if (!result.success) throw new Error(result.error)
+    // tRPC sends JSON, which drops undefined keys: a photo that became undefined would never arrive.
+    await caller.profile.update(JSON.parse(JSON.stringify(result.data)))
+    expect(db.dancers[0]?.photo).toBeNull()
   })
 
   it('sets bio, socials, and the privacy flag', async () => {
